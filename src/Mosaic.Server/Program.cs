@@ -18,8 +18,13 @@ builder.Services.Configure<MosaicOptions>(builder.Configuration.GetSection(Mosai
 var options = builder.Configuration.GetSection(MosaicOptions.Section).Get<MosaicOptions>() ?? new MosaicOptions();
 if (string.IsNullOrWhiteSpace(options.Database)) throw new InvalidOperationException("Mosaic:Database is not set.");
 if (string.IsNullOrWhiteSpace(options.DerivedDir)) throw new InvalidOperationException("Mosaic:DerivedDir is not set.");
+if (string.IsNullOrWhiteSpace(options.FactsDir)) throw new InvalidOperationException("Mosaic:FactsDir is not set.");
 
 var derived = Path.GetFullPath(options.DerivedDir) + Path.DirectorySeparatorChar;
+var factsDir = Path.GetFullPath(options.FactsDir) + Path.DirectorySeparatorChar;
+foreach (var (name, folder) in options.ArchiveRoots)
+    if (factsDir.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        throw new InvalidOperationException($"Mosaic:FactsDir is inside the archive root '{name}'. Mosaic never writes into the archive.");
 foreach (var (name, folder) in options.ArchiveRoots)
     if (derived.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
         throw new InvalidOperationException($"Mosaic:DerivedDir is inside the archive root '{name}'. Mosaic never writes into the archive.");
@@ -30,6 +35,7 @@ builder.Services.AddSingleton<ArchiveScanner>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<ScanQueue>();
 builder.Services.AddSingleton<Mosaic.Server.Runs.WorkQueue>();
+builder.Services.AddSingleton<Mosaic.Server.Facts.FactStore>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ScanQueue>());
 
 var app = builder.Build();
@@ -37,6 +43,8 @@ var app = builder.Build();
 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
 Database.Migrate(options.Database, app.Logger);
 await ScanQueue.CloseInterruptedAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
+// Facts whose file copy failed last time (a full disk, say) are written now.
+await app.Services.GetRequiredService<Mosaic.Server.Facts.FactStore>().ExportPendingAsync(CancellationToken.None);
 
 if (string.IsNullOrEmpty(options.ApiToken))
 {
@@ -60,6 +68,7 @@ else
 
 app.MapMosaic();
 app.MapRuns();
+app.MapFacts();
 app.Run();
 
 /// <summary>Visible to the tests.</summary>
