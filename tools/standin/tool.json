@@ -1,0 +1,10 @@
+{
+  "name": "standin",
+  "version": "1",
+  "reads": ["photo"],
+  "finds": ["box"],
+  "gpuMemoryMb": 0,
+  "command": ["python3", "-u", "main.py"],
+  "startTimeoutSeconds": 20,
+  "itemTimeoutSeconds": 30
+}

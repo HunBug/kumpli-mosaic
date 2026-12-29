@@ -9,6 +9,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../Mosaic.TestKit/Mosaic.TestKit.csproj" />
     <ProjectReference Include="../../src/Mosaic.Worker/Mosaic.Worker.csproj" />
+    <PackageReference Include="Dapper" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

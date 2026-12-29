@@ -19,4 +19,10 @@ public sealed class MosaicOptions
 
     /// <summary>When set, every request except /health must carry it as a bearer token.</summary>
     public string? ApiToken { get; set; }
+
+    /// <summary>How long a runner may hold an item before it is given to another one.</summary>
+    public int LeaseSeconds { get; set; } = 600;
+
+    /// <summary>How often an item is tried before it is marked failed.</summary>
+    public int MaxAttempts { get; set; } = 3;
 }

@@ -29,6 +29,7 @@ builder.Services.AddSingleton<ArchiveRoots>();
 builder.Services.AddSingleton<ArchiveScanner>();
 builder.Services.AddSingleton<ImageStore>();
 builder.Services.AddSingleton<ScanQueue>();
+builder.Services.AddSingleton<Mosaic.Server.Runs.WorkQueue>();
 builder.Services.AddHostedService(services => services.GetRequiredService<ScanQueue>());
 
 var app = builder.Build();
@@ -58,6 +59,7 @@ else
 }
 
 app.MapMosaic();
+app.MapRuns();
 app.Run();
 
 /// <summary>Visible to the tests.</summary>

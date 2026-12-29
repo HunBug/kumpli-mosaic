@@ -222,9 +222,16 @@ public static class Endpoints
         app.MapDelete("/samples/{id:long}", async (long id, NpgsqlDataSource db, CancellationToken ct) =>
         {
             await using var conn = await db.OpenConnectionAsync(ct);
-            var deleted = await conn.ExecuteAsync(new CommandDefinition(
-                "delete from sample where id = @id", new { id }, cancellationToken: ct));
-            return deleted == 0 ? Problem(404, "No such sample.") : Results.NoContent();
+            try
+            {
+                var deleted = await conn.ExecuteAsync(new CommandDefinition(
+                    "delete from sample where id = @id", new { id }, cancellationToken: ct));
+                return deleted == 0 ? Problem(404, "No such sample.") : Results.NoContent();
+            }
+            catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+            {
+                return Problem(409, "Runs were made on this sample. Delete those runs first.");
+            }
         });
     }
 

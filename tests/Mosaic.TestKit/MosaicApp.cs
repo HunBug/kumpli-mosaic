@@ -13,7 +13,8 @@ public sealed class MosaicApp : WebApplicationFactory<Program>
     public string DerivedDir { get; }
     public string FactsDir { get; }
 
-    private MosaicApp(string connectionString, IReadOnlyDictionary<string, string> roots, string? apiToken)
+    private MosaicApp(string connectionString, IReadOnlyDictionary<string, string> roots, string? apiToken,
+        IReadOnlyDictionary<string, string>? more)
     {
         DerivedDir = Fixtures.NewTempFolder("derived");
         FactsDir = Fixtures.NewTempFolder("facts");
@@ -27,13 +28,14 @@ public sealed class MosaicApp : WebApplicationFactory<Program>
             ["Logging:LogLevel:Mosaic.Server"] = "Error",
         };
         foreach (var (name, folder) in roots) _settings["Mosaic:ArchiveRoots:" + name] = folder;
+        foreach (var (key, value) in more ?? new Dictionary<string, string>()) _settings[key] = value;
     }
 
     public static async Task<MosaicApp> StartAsync(PostgresFixture postgres, string? archive = null, string? apiToken = null,
-        string? connectionString = null)
+        string? connectionString = null, IReadOnlyDictionary<string, string>? settings = null)
     {
         var roots = new Dictionary<string, string> { ["fixtures"] = archive ?? Fixtures.Archive };
-        return new MosaicApp(connectionString ?? await postgres.CreateDatabaseAsync(), roots, apiToken);
+        return new MosaicApp(connectionString ?? await postgres.CreateDatabaseAsync(), roots, apiToken, settings);
     }
 
     public string ConnectionString => _settings["Mosaic:Database"]!;
