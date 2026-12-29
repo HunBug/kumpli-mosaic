@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:c="using:Mosaic.Contracts"
+             x:Class="Mosaic.Desktop.Views.SamplesView"
+             x:DataType="vm:SamplesViewModel"
+             Focusable="True">
+    <Grid ColumnDefinitions="280,*" RowDefinitions="Auto,*">
+        <!-- A problem is shown where it happened, with a way to put it away. -->
+        <Border Grid.ColumnSpan="2" Background="#883A1010" Padding="10,6" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="OK" Command="{Binding DismissErrorCommand}" Padding="10,2" />
+                <TextBlock x:Name="ErrorText" Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" Padding="10">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Samples" FontWeight="SemiBold" />
+                <ListBox x:Name="SampleList" ItemsSource="{Binding Samples}" SelectedItem="{Binding SelectedSample}" MaxHeight="300">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="c:SampleDto">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding AssetCount, StringFormat='{}{0} files'}" Opacity="0.6" FontSize="11" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <Button Content="Delete this sample" Command="{Binding DeleteSampleCommand}"
+                        IsVisible="{Binding SelectedSample, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+                <TextBlock Text="New sample" FontWeight="SemiBold" Margin="0,16,0,0" />
+                <TextBlock Text="Archive root" Opacity="0.7" FontSize="11" />
+                <ComboBox ItemsSource="{Binding Roots}" SelectedItem="{Binding SelectedRoot}" HorizontalAlignment="Stretch" />
+                <TextBlock Text="Folder below it (empty: everything)" Opacity="0.7" FontSize="11" />
+                <TextBox Text="{Binding Folder}" PlaceholderText="for example 2004" />
+                <Button Content="1. Scan this folder" Command="{Binding ScanCommand}" HorizontalAlignment="Stretch" />
+                <TextBlock Text="{Binding ScanStatus}" TextWrapping="Wrap" FontSize="11" Opacity="0.8"
+                           IsVisible="{Binding ScanStatus, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Text="Random pick of (empty: all)" Opacity="0.7" FontSize="11" />
+                <TextBox Text="{Binding RandomCount}" PlaceholderText="for example 200" />
+                <CheckBox Content="Photos only" IsChecked="{Binding PhotosOnly}" />
+                <TextBlock Text="Name (empty: made from the folder)" Opacity="0.7" FontSize="11" />
+                <TextBox Text="{Binding NewName}" />
+                <Button Content="2. Make the sample" Command="{Binding CreateSampleCommand}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="1" Grid.Column="1">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding GridTitle}" Margin="10,10,10,6" TextTrimming="CharacterEllipsis" />
+            <ScrollViewer x:Name="GridScroll" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Rows}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TileRow">
+                            <ItemsControl ItemsSource="{Binding Tiles}" Height="168">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AssetTileViewModel">
+                                        <Button Command="{Binding OpenCommand}" Width="164" Height="164" Margin="2" Padding="0"
+                                                ToolTip.Tip="{Binding Tooltip}" Background="#20FFFFFF" CornerRadius="3">
+                                            <Panel>
+                                                <Image Source="{Binding Thumb^}" Stretch="UniformToFill" />
+                                                <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="11" Margin="6"
+                                                           Foreground="#FFE0A0A0" VerticalAlignment="Center" TextAlignment="Center" />
+                                                <Border VerticalAlignment="Bottom" HorizontalAlignment="Left" Background="#A0000000"
+                                                        Padding="4,1" CornerRadius="0,3,0,0">
+                                                    <TextBlock Text="{Binding Caption}" FontSize="10" />
+                                                </Border>
+                                            </Panel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+
+        <!-- One picture, large. Esc closes, the arrow keys step. -->
+        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="#F0101010" IsVisible="{Binding IsViewing}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                        <Button Content="◀" Command="{Binding StepCommand}" CommandParameter="previous" />
+                        <Button Content="▶" Command="{Binding StepCommand}" CommandParameter="next" />
+                        <Button Content="Close (Esc)" Command="{Binding CloseViewerCommand}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ViewedTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <Image Source="{Binding ViewedPicture^}" Stretch="Uniform" Margin="10" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

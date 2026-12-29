@@ -1,0 +1,34 @@
+using System.Globalization;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Mosaic.Contracts;
+using Mosaic.Desktop.Services;
+
+namespace Mosaic.Desktop.ViewModels;
+
+/// <summary>One picture in a grid. Its thumbnail is fetched only when the grid first shows it.</summary>
+public sealed partial class AssetTileViewModel(AssetDto asset, PictureCache pictures, Action<AssetTileViewModel> open) : ObservableObject
+{
+    private Task<Bitmap?>? _thumb;
+
+    public AssetDto Asset { get; } = asset;
+
+    public Task<Bitmap?> Thumb => _thumb ??= pictures.GetAsync(Asset, ImageSize.Thumb, problem => Problem = problem);
+
+    /// <summary>Why there is no picture, when there is none.</summary>
+    [ObservableProperty]
+    public partial string? Problem { get; set; }
+
+    public string Caption => Asset.BestDate is { } date
+        ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+        : "no date";
+
+    public string Tooltip => $"{Asset.FileName}\n{Caption} (from {Asset.BestDateSource ?? "nothing"})";
+
+    [RelayCommand]
+    private void Open() => open(this);
+}
+
+/// <summary>One line of the grid. The grid shows only the lines in view.</summary>
+public sealed record TileRow(IReadOnlyList<AssetTileViewModel> Tiles);

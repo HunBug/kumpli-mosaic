@@ -1,0 +1,8 @@
+<Project>
+  <Import Project="../Directory.Build.props" />
+  <PropertyGroup>
+    <!-- xUnit1051: passing the test's cancellation token everywhere adds noise for no gain here.
+         CA1416: the tests run on Linux, like the server. -->
+    <NoWarn>$(NoWarn);xUnit1051;CA1416</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="../Mosaic.Core/Mosaic.Core.csproj" />
+    <ProjectReference Include="../Mosaic.Contracts/Mosaic.Contracts.csproj" />
+    <PackageReference Include="Dapper" />
+    <PackageReference Include="dbup-postgresql" />
+    <PackageReference Include="MetadataExtractor" />
+    <PackageReference Include="NetVips" />
+    <PackageReference Include="Npgsql" />
+    <EmbeddedResource Include="Migrations/*.sql" />
+  </ItemGroup>
+</Project>

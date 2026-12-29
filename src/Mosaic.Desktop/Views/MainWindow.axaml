@@ -1,0 +1,32 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Mosaic.Desktop.ViewModels"
+        xmlns:views="using:Mosaic.Desktop.Views"
+        x:Class="Mosaic.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Width="1280" Height="800" MinWidth="800" MinHeight="500"
+        Title="Kumpli Mosaic">
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Padding="10,4" Background="#22000000">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Connect again" Command="{Binding ConnectCommand}"
+                        IsVisible="{Binding !IsConnected}" Padding="8,2" />
+                <TextBlock Text="{Binding ServerStatus}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Left" Width="150" Padding="8" Background="#18000000">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Mosaic" FontSize="20" FontWeight="SemiBold" Margin="4,4,4,12" />
+                <ItemsControl ItemsSource="{Binding Places}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PlaceItem">
+                            <Button Content="{Binding Label}" IsEnabled="{Binding Exists}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,2" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+        <views:SamplesView DataContext="{Binding Samples}" />
+    </DockPanel>
+</Window>

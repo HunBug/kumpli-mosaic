@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# One entry for daily development. Run from anywhere: scripts/dev <command>
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+case "${1:-help}" in
+  build)   dotnet build Mosaic.slnx ;;
+  test)    shift; dotnet test --solution Mosaic.slnx "$@" ;;
+  db)      docker compose -f dev/compose.yaml up -d --wait ;;
+  db-stop) docker compose -f dev/compose.yaml down ;;
+  db-wipe) docker compose -f dev/compose.yaml down -v ;;
+  server)  "$0" db; cd src/Mosaic.Server; DOTNET_ENVIRONMENT=Development ASPNETCORE_ENVIRONMENT=Development dotnet run ;;
+  worker)  cd src/Mosaic.Worker; DOTNET_ENVIRONMENT=Development dotnet run ;;
+  desktop) cd src/Mosaic.Desktop; dotnet run ;;
+  *) cat <<'HELP'
+scripts/dev build     build everything
+scripts/dev test      run all tests (needs Docker for the throwaway database)
+scripts/dev db        start the development database (Postgres + pgvector in Docker, port 54329)
+scripts/dev db-stop   stop it          scripts/dev db-wipe   stop it and throw its data away
+scripts/dev server    start the database and the server (http://127.0.0.1:5270)
+scripts/dev worker    start a worker against the local server
+scripts/dev desktop   start the desktop app
+HELP
+  ;;
+esac

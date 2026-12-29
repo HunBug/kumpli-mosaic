@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mosaic.Contracts/Mosaic.Contracts.csproj" />
+    <Project Path="src/Mosaic.Core/Mosaic.Core.csproj" />
+    <Project Path="src/Mosaic.Desktop/Mosaic.Desktop.csproj" />
+    <Project Path="src/Mosaic.Server/Mosaic.Server.csproj" />
+    <Project Path="src/Mosaic.Worker/Mosaic.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Mosaic.Core.Tests/Mosaic.Core.Tests.csproj" />
+    <Project Path="tests/Mosaic.Desktop.Tests/Mosaic.Desktop.Tests.csproj" />
+    <Project Path="tests/Mosaic.Server.Tests/Mosaic.Server.Tests.csproj" />
+    <Project Path="tests/Mosaic.TestKit/Mosaic.TestKit.csproj" />
+    <Project Path="tests/Mosaic.Worker.Tests/Mosaic.Worker.Tests.csproj" />
+  </Folder>
+</Solution>
