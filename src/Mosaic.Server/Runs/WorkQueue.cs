@@ -49,7 +49,7 @@ public sealed class WorkQueue(NpgsqlDataSource db, IOptions<MosaicOptions> optio
     }
 
     /// <summary>Up to <paramref name="max"/> items for this runner, or null when the runner never said hello.</summary>
-    public async Task<IReadOnlyList<WorkItem>?> LeaseAsync(string runnerName, int max, CancellationToken ct)
+    public async Task<IReadOnlyList<WorkItem>?> LeaseAsync(string runnerName, int max, IReadOnlyList<string>? onlyTools, CancellationToken ct)
     {
         var settings = options.Value;
         await using var conn = await db.OpenConnectionAsync(ct);
@@ -71,6 +71,7 @@ public sealed class WorkQueue(NpgsqlDataSource db, IOptions<MosaicOptions> optio
             """, new { settings.MaxAttempts }, tx, cancellationToken: ct));
 
         var tools = JsonSerializer.Deserialize<List<ToolInfo>>(known.Tools, Json) ?? [];
+        if (onlyTools is not null) tools = [.. tools.Where(t => onlyTools.Contains(t.Name))];
         if (known.Paused || tools.Count == 0 || max <= 0)
         {
             await tx.CommitAsync(ct);
@@ -131,15 +132,27 @@ public sealed class WorkQueue(NpgsqlDataSource db, IOptions<MosaicOptions> optio
                 "delete from finding where run_id = @RunId and asset_id = @AssetId",
                 new { result.RunId, result.AssetId }, tx, cancellationToken: ct));
             foreach (var finding in result.Findings ?? [])
-                await conn.ExecuteAsync(new CommandDefinition("""
+            {
+                var findingId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
                     insert into finding (run_id, asset_id, kind, region, score, data)
                     values (@RunId, @AssetId, @Kind, @region::jsonb, @Score, @data::jsonb)
+                    returning id
                     """, new
                     {
                         result.RunId, result.AssetId, finding.Kind, finding.Score,
                         region = finding.Region is { } r && (r.Box is not null || r.Time is not null) ? JsonSerializer.Serialize(r, Json) : null,
                         data = finding.Data is { ValueKind: JsonValueKind.Object } d ? d.GetRawText() : "{}",
                     }, tx, cancellationToken: ct));
+                if (finding.Embedding is { } embedding)
+                    await conn.ExecuteAsync(new CommandDefinition("""
+                        insert into finding_embedding (finding_id, model, dims, embedding)
+                        values (@findingId, @Model, @dims, @vector::vector)
+                        """, new
+                        {
+                            findingId, embedding.Model, dims = embedding.Vector.Count,
+                            vector = "[" + string.Join(',', embedding.Vector.Select(v => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture))) + "]",
+                        }, tx, cancellationToken: ct));
+            }
             await conn.ExecuteAsync(new CommandDefinition("""
                 update run_item set state = 'done', finished_at = now(), duration_ms = @DurationMs, error = null, leased_until = null
                  where run_id = @RunId and asset_id = @AssetId
@@ -176,6 +189,12 @@ public sealed class WorkQueue(NpgsqlDataSource db, IOptions<MosaicOptions> optio
             {
                 var problem = Box.FromArray(box) is { } parsed ? parsed.Problem() : "A box needs four numbers.";
                 if (problem is not null) return "The tool returned a bad region. " + problem;
+            }
+            if (finding.Embedding is { } embedding)
+            {
+                if (string.IsNullOrWhiteSpace(embedding.Model)) return "The tool returned an embedding without the name of its model.";
+                if (embedding.Vector.Count is 0 or > 8192 || embedding.Vector.Any(v => !float.IsFinite(v)))
+                    return "The tool returned an embedding that is empty, too long or not made of numbers.";
             }
             if (finding.Region?.Time is { } time && (time.Count != 2 || !(time[0] >= 0) || !(time[1] >= time[0])))
                 return "The tool returned a bad region. A time range needs a start and an end in seconds, start first.";

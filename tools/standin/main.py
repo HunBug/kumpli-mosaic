@@ -11,6 +11,7 @@ Settings, all optional:
   failOn   answer with an error when the file name contains this text
   crashOn  die when the file name contains this text
   badBox   return a box outside the picture
+  embed    give each box a made-up embedding of four numbers
 """
 import hashlib
 import json
@@ -52,6 +53,10 @@ def main():
                 if not f.read(1):
                     raise ValueError("the file is empty")
             findings = invent_boxes(request["file"], int(settings.get("boxes", 1)))
+            if settings.get("embed"):
+                for finding in findings:
+                    box = finding["region"]["box"]
+                    finding["embedding"] = {"model": "standin-4", "vector": box}
             if settings.get("badBox"):
                 findings[0]["region"]["box"] = [0.9, 0.9, 0.5, 0.5]
             answer = {"id": request["id"], "findings": findings}

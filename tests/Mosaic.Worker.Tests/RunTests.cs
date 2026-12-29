@@ -14,15 +14,16 @@ namespace Mosaic.Worker.Tests;
 /// <summary>The whole path: a run is made, a real worker with the stand-in tool does it, findings are stored.</summary>
 public class RunTests(PostgresFixture postgres)
 {
+    // Only the stand-in: tests never start a real model.
     private static readonly IReadOnlyList<ToolDefinition> Tools =
-        ToolDefinition.LoadAll(Path.Combine(Fixtures.RepoRoot(), "tools"), problem => Assert.Fail(problem));
+        [.. ToolDefinition.LoadAll(Path.Combine(Fixtures.RepoRoot(), "tools"), problem => Assert.Fail(problem)).Where(tool => tool.Name == "standin")];
 
     private sealed record World(MosaicApp App, HttpClient Client, SampleDto Sample) : IAsyncDisposable
     {
-        public RunnerLoop Runner(string name, int batch = 2) => new(
-            new ServerClient(App.CreateClient()), Tools,
+        public RunnerLoop Runner(string name, int batch = 2, IReadOnlyList<ToolDefinition>? tools = null, IGpuProbe? gpu = null) => new(
+            new ServerClient(App.CreateClient()), tools ?? Tools,
             new WorkerOptions { Name = name, WorkDir = Fixtures.NewTempFolder("work-" + name), Batch = batch, IdleSeconds = 0.05 },
-            NullLogger<RunnerLoop>.Instance);
+            NullLogger<RunnerLoop>.Instance, gpu ?? new FixedGpu(null));
 
         public async Task<RunDto> StartRunAsync(object? settings = null)
         {
@@ -41,6 +42,62 @@ public class RunTests(PostgresFixture postgres)
         }
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+
+    private sealed class FixedGpu(int? freeMb) : IGpuProbe
+    {
+        public int? Free { get; set; } = freeMb;
+        public int? FreeMemoryMb() => Free;
+    }
+
+    [Fact]
+    public async Task Embeddings_are_stored_with_their_model_and_can_be_searched()
+    {
+        await using var world = await StartAsync();
+        var run = await world.StartRunAsync(new { embed = true, boxes = 2 });
+
+        run = await WorkUntilDoneAsync(world, run.Id, world.Runner("the-desk"));
+
+        Assert.Equal(16, run.Findings);
+        var findings = (await world.Client.GetFromJsonAsync<List<StoredFindingDto>>($"/runs/{run.Id}/findings"))!;
+        Assert.All(findings, finding => Assert.Equal("standin-4", finding.EmbeddingModel));
+        Assert.Equal([(16, 4)], await world.QueryAsync<(int, int)>("select count(*)::int, max(dims) from finding_embedding where model = 'standin-4'"));
+
+        // The nearest neighbour of a finding's own vector is itself: the vectors went in as they came.
+        var some = findings[3];
+        var nearest = await world.QueryAsync<long>($"""
+            select e.finding_id from finding_embedding e
+             order by e.embedding <=> (select embedding from finding_embedding where finding_id = {some.Id}) limit 1
+            """);
+        Assert.Equal([some.Id], nearest);
+
+        // They go with the run.
+        await world.Client.DeleteAsync($"/runs/{run.Id}");
+        Assert.Equal([0], await world.QueryAsync<int>("select count(*)::int from finding_embedding"));
+    }
+
+    [Fact]
+    public async Task A_tool_that_needs_gpu_memory_waits_until_enough_is_free()
+    {
+        await using var world = await StartAsync();
+        var run = await world.StartRunAsync();
+        var hungry = Tools.Select(tool => tool with { GpuMemoryMb = 1500 }).ToList();
+        var gpu = new FixedGpu(400);   // another program holds the GPU
+        await using var runner = world.Runner("the-desk", tools: hungry, gpu: gpu);
+
+        Assert.Equal(0, await runner.RunOnceAsync(CancellationToken.None));
+        Assert.Equal((9, 0), ((await world.RunAsync(run.Id)).Waiting, (await world.RunAsync(run.Id)).Working));   // nothing taken, no try used up
+
+        gpu.Free = 4000;
+        Assert.Equal(2, await runner.RunOnceAsync(CancellationToken.None));
+
+        // Once loaded, the tool's own use of the memory must not stop it.
+        gpu.Free = 100;
+        Assert.Equal(2, await runner.RunOnceAsync(CancellationToken.None));
+
+        // A machine without a GPU runs such tools on the CPU.
+        await using var laptop = world.Runner("the-desk", tools: hungry, gpu: new FixedGpu(null));
+        Assert.Equal(2, await laptop.RunOnceAsync(CancellationToken.None));
     }
 
     private async Task<World> StartAsync(int leaseSeconds = 600)

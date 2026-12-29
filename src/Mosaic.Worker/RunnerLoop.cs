@@ -7,11 +7,13 @@ namespace Mosaic.Worker;
 /// What a runner does, over and over: say hello, take a few items, give each to its tool, send the result.
 /// Results go back item by item, so a crash loses at most the item in hand.
 /// </summary>
-public sealed class RunnerLoop(ServerClient server, IReadOnlyList<ToolDefinition> tools, WorkerOptions options, ILogger<RunnerLoop> logger)
-    : IAsyncDisposable
+public sealed class RunnerLoop(ServerClient server, IReadOnlyList<ToolDefinition> tools, WorkerOptions options, ILogger<RunnerLoop> logger,
+    IGpuProbe? gpu = null) : IAsyncDisposable
 {
     private readonly string _name = string.IsNullOrWhiteSpace(options.Name) ? Environment.MachineName.ToLowerInvariant() : options.Name;
     private readonly string _workDir = Path.GetFullPath(options.WorkDir);
+    private readonly IGpuProbe _gpu = gpu ?? new NvidiaSmiProbe();
+    private readonly HashSet<string> _waitingFor = [];
     private ToolProcess? _running;
     private bool _saidHello;
 
@@ -53,7 +55,9 @@ public sealed class RunnerLoop(ServerClient server, IReadOnlyList<ToolDefinition
             _saidHello = true;
         }
 
-        var items = await server.LeaseAsync(_name, options.Batch, ct);
+        var startable = StartableTools();
+        if (startable.Count == 0) return 0;
+        var items = await server.LeaseAsync(_name, options.Batch, startable, ct);
         foreach (var item in items)
         {
             ct.ThrowIfCancellationRequested();
@@ -102,6 +106,26 @@ public sealed class RunnerLoop(ServerClient server, IReadOnlyList<ToolDefinition
         if (result.Ok) ItemsDone++; else ItemsFailed++;
         if (!wanted) logger.LogInformation("The server did not want the result of run {RunId}, asset {AssetId} (any more)", item.RunId, item.AssetId);
         else if (!result.Ok) logger.LogWarning("Run {RunId}, asset {AssetId} failed: {Error}", item.RunId, item.AssetId, result.Error);
+    }
+
+    /// <summary>
+    /// The tools that can work right now. The GPU is shared with other programs, so a tool that needs GPU
+    /// memory is only offered when that much is free, or when it is the one already loaded. A machine
+    /// without a GPU offers everything: such tools then run on the CPU.
+    /// </summary>
+    private List<string> StartableTools()
+    {
+        var free = _gpu.FreeMemoryMb();
+        var startable = new List<string>();
+        foreach (var tool in tools)
+        {
+            var loaded = _running is { HasExited: false } running && running.Tool == tool;
+            if (tool.GpuMemoryMb == 0 || free is null || loaded || free >= tool.GpuMemoryMb) startable.Add(tool.Name);
+            else if (_waitingFor.Add(tool.Name))
+                logger.LogWarning("Waiting with {Tool}: it needs {Needed} MB of GPU memory, {Free} MB are free", tool.Name, tool.GpuMemoryMb, free);
+        }
+        _waitingFor.IntersectWith(tools.Select(t => t.Name).Except(startable));
+        return startable;
     }
 
     private WorkResult Failed(WorkItem item, string error, Stopwatch clock) =>

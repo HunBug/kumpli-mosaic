@@ -17,9 +17,9 @@ public sealed class ServerClient(HttpClient http)
         await EnsureOkAsync(await http.PostAsJsonAsync("runners/hello",
             new RunnerHelloRequest(name, tools, System.Text.Json.JsonSerializer.SerializeToElement(info)), ct), ct);
 
-    public async Task<IReadOnlyList<WorkItem>> LeaseAsync(string runner, int max, CancellationToken ct)
+    public async Task<IReadOnlyList<WorkItem>> LeaseAsync(string runner, int max, IReadOnlyList<string>? tools, CancellationToken ct)
     {
-        var response = await http.PostAsJsonAsync("work/lease", new LeaseRequest(runner, max), ct);
+        var response = await http.PostAsJsonAsync("work/lease", new LeaseRequest(runner, max, tools), ct);
         await EnsureOkAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<List<WorkItem>>(ct) ?? [];
     }

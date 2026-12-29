@@ -20,3 +20,11 @@ Code and model weights often have different licences; note both.
 
 Not used, on purpose: `NetVips.Native` (its bundled libvips cannot read the HEIC that phones write; the system
 libvips can), `exiftool` (MetadataExtractor reads what we need in-process; exiftool stays an option for odd files).
+
+## Tools
+
+| Part | Version | Used for | Where | Licence (code / model) | Source of the model file |
+|---|---|---|---|---|---|
+| InsightFace | 0.7.3 | Face detection and embeddings | `tools/insightface` | MIT / **model files: non-commercial research use only** | pack `buffalo_l` (detector `det_10g.onnx` = SCRFD-10G, recogniser `w600k_r50.onnx` = ArcFace R50 on WebFace600K), fetched by `uv run setup.py` from the InsightFace GitHub release v0.7 |
+| onnxruntime | locked in `uv.lock` | Runs the models, CPU on the laptop | `tools/insightface` | MIT | - |
+| opencv-python-headless, numpy | locked in `uv.lock` | Reading pictures | `tools/insightface` | Apache-2.0 / BSD-3 | - |

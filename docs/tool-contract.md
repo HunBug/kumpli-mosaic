@@ -1,6 +1,6 @@
 # The tool contract
 
-**Draft, not stable.** Written from the stand-in tool alone (task 2.1). It will change when the first real tools
+**Draft, not stable.** Written from the stand-in tool (task 2.1) and InsightFace (task 2.2). It will change when the first real tools
 need it and is fixed in task 6.2. Until then: change it when a real tool needs it, change every tool with it, and
 note it in `decisions.md`.
 
@@ -19,7 +19,7 @@ tools/<name>/
 | `name`, `version` | A run records both. Change the version when results could change |
 | `reads` | Media types it takes: `photo`, `video`, `audio`, `text` |
 | `finds` | Kinds of finding it gives, for example `face` |
-| `gpuMemoryMb` | GPU memory it needs; 0 when it runs on the CPU |
+| `gpuMemoryMb` | GPU memory it needs; 0 when it never uses a GPU. The worker offers the tool only when that much is free, or when the machine has no GPU at all (the tool then runs on the CPU) |
 | `command` | The program and its arguments, started in the tool's folder |
 | `startTimeoutSeconds` | How long it may take to get ready (loading a model). Default 120 |
 | `itemTimeoutSeconds` | How long one file may take. Default 120 |
@@ -51,6 +51,10 @@ writes to standard error is its log. When its input ends, the tool exits.
 - **A box is `[x, y, width, height]` as fractions of the picture**, (0,0) top left. Not pixels. A region can also
   be `{"time": [start, end]}` in seconds. No region means the whole file.
 - `score` is between 0 and 1 when the tool has one. `data` is a JSON object for whatever else the tool knows.
+- A finding may carry `"embedding": {"model": "<name>", "vector": [numbers]}`. The model name matters: only
+  vectors of the same model are ever compared. The server keeps them in pgvector, apart from the finding.
+- **Only answers go to standard output.** Model libraries print while loading; a Python tool sends its own
+  standard output to standard error first and keeps the real one for answers (see `tools/insightface/main.py`).
 - A file the tool cannot do is an **error answer**; the tool stays alive. A tool that dies, hangs or prints
   something else is restarted by the worker, and the file is tried again, three times in all.
 - The tool writes only inside `workDir`, which is emptied after the file.
@@ -59,5 +63,5 @@ writes to standard error is its log. When its input ends, the tool exits.
 
 ## Not settled yet
 
-Embeddings, files a tool makes (face crops), tools that read another tool's findings (grouping), GPU memory checks,
-batches of files per request.
+Files a tool makes (face crops), tools that read another tool's findings (grouping), batches of files per request,
+how a tool's model files get onto a runner (now: `uv run setup.py` by hand in the tool's folder).

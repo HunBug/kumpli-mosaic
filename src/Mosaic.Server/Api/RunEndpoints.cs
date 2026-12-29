@@ -40,7 +40,7 @@ public static class RunEndpoints
 
     private sealed record RunnerRow(long Id, string Name, string Trust, bool Paused, DateTime LastSeenAt, string Tools, int ItemsInHand);
 
-    private sealed record FindingRow(long Id, long RunId, long AssetId, string Kind, string? Region, double? Score, string Data);
+    private sealed record FindingRow(long Id, long RunId, long AssetId, string Kind, string? Region, double? Score, string Data, string? EmbeddingModel);
 
     public static void MapRuns(this WebApplication app)
     {
@@ -182,19 +182,20 @@ public static class RunEndpoints
             await using var conn = await db.OpenConnectionAsync(ct);
             var rows = await conn.QueryAsync<FindingRow>(new CommandDefinition("""
                 select id as Id, run_id as RunId, asset_id as AssetId, kind as Kind, region::text as Region,
-                       score::float8 as Score, data::text as Data
+                       score::float8 as Score, data::text as Data,
+                       (select e.model from finding_embedding e where e.finding_id = finding.id) as EmbeddingModel
                   from finding where run_id = @id and (@assetId::bigint is null or asset_id = @assetId)
                  order by asset_id, id
                 """, new { id, assetId }, cancellationToken: ct));
             return rows.Select(f => new StoredFindingDto(f.Id, f.RunId, f.AssetId, f.Kind,
-                f.Region is null ? null : JsonSerializer.Deserialize<RegionDto>(f.Region, Json), f.Score, JsonDocument.Parse(f.Data).RootElement));
+                f.Region is null ? null : JsonSerializer.Deserialize<RegionDto>(f.Region, Json), f.Score, JsonDocument.Parse(f.Data).RootElement, f.EmbeddingModel));
         });
 
         // ---- the queue, for workers ----
 
         app.MapPost("/work/lease", async (LeaseRequest request, WorkQueue queue, CancellationToken ct) =>
         {
-            var items = await queue.LeaseAsync(request.Runner, Math.Clamp(request.Max, 0, 50), ct);
+            var items = await queue.LeaseAsync(request.Runner, Math.Clamp(request.Max, 0, 50), request.Tools, ct);
             return items is null ? Endpoints.Problem(404, "Unknown runner. Say hello first.") : Results.Ok(items);
         });
 

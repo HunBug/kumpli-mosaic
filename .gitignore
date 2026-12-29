@@ -65,3 +65,6 @@ appsettings.Local.json
 .venv/
 __pycache__/
 *.pyc
+
+# Model files of tools are fetched by each tool's setup step
+/tools/*/models/

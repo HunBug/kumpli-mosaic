@@ -37,10 +37,9 @@ sample. No task before 7.1 touches lara or neolinux.
   before and after.
 - **Not now:** watching for changes, video or audio handling beyond recognising the type, any model.
 
-### [ ] 1.3 Thumbnails and the grid
+### [x] 1.3 Thumbnails and the grid
 
-**Built and tested, one check left:** Boo looks at the whole 2004 sample in the desktop app and says whether the
-grid stays smooth (`status.md` says how). Tick it then.
+Boo looked at the whole 2004 sample on 2026-12-29: scrolling and picture loading are fine.
 
 - **Goal:** Boo sees the sample in the desktop app.
 - **Done when:** the server makes thumbnails into the derived folder (also for HEIC and rotated photos) and serves
@@ -59,7 +58,10 @@ grid stays smooth (`status.md` says how). Tick it then.
   killed comes back and is finished by another; a tool that crashes is retried and then marked failed.
 - **Not now:** GPU handling, a real model, the desktop screens for it, more than one tool kind.
 
-### [ ] 2.2 The first real face tool
+### [x] 2.2 The first real face tool
+
+Tried by hand on the three test paintings (CPU): 1, 18 and 1 faces, about 2 seconds a picture, 512-number
+embeddings stored. Not yet tried on a GPU.
 
 - **Goal:** InsightFace as a tool, findings with boxes and embeddings.
 - **Done when:** the tool runs in its own locked environment, on CPU for development and on GPU when there is one;

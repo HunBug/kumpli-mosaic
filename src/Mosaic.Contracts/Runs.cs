@@ -21,9 +21,13 @@ public static class RunnerTrust
 /// <param name="Time">Start and end in seconds, for video and audio.</param>
 public sealed record RegionDto(IReadOnlyList<double>? Box = null, IReadOnlyList<double>? Time = null);
 
-public sealed record FindingDto(string Kind, RegionDto? Region = null, double? Score = null, JsonElement? Data = null);
+/// <summary>The numbers a model gives for a finding. Only vectors of the same model can be compared.</summary>
+public sealed record EmbeddingDto(string Model, IReadOnlyList<float> Vector);
 
-public sealed record StoredFindingDto(long Id, long RunId, long AssetId, string Kind, RegionDto? Region, double? Score, JsonElement Data);
+public sealed record FindingDto(string Kind, RegionDto? Region = null, double? Score = null, JsonElement? Data = null, EmbeddingDto? Embedding = null);
+
+/// <param name="EmbeddingModel">Set when the finding has an embedding. The vector itself is not sent with lists.</param>
+public sealed record StoredFindingDto(long Id, long RunId, long AssetId, string Kind, RegionDto? Region, double? Score, JsonElement Data, string? EmbeddingModel = null);
 
 public sealed record CreateRunRequest(string Tool, long SampleId, string? ToolVersion = null, JsonElement? Settings = null, string? Note = null);
 
@@ -49,7 +53,8 @@ public static class ItemState
 
 public sealed record RunItemDto(long AssetId, string State, int Attempts, string? Runner, int? DurationMs, string? Error);
 
-public sealed record LeaseRequest(string Runner, int Max = 1);
+/// <param name="Tools">Names of the tools the runner can start right now (enough GPU memory free). Null: all it has.</param>
+public sealed record LeaseRequest(string Runner, int Max = 1, IReadOnlyList<string>? Tools = null);
 
 /// <summary>One piece of work handed to a runner: one asset for one run.</summary>
 public sealed record WorkItem(long RunId, long AssetId, string Sha256, string MediaType, string Tool, string ToolVersion, JsonElement Settings);
