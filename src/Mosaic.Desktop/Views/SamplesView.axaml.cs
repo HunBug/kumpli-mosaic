@@ -10,15 +10,25 @@ public partial class SamplesView : UserControl
     {
         InitializeComponent();
         GridScroll.SizeChanged += (_, e) => (DataContext as SamplesViewModel)?.SetGridWidth(e.NewSize.Width);
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is SamplesViewModel viewModel)
-                viewModel.PropertyChanged += (_, e) =>
-                {
-                    // The keys of the large view must arrive here, wherever the focus was.
-                    if (e.PropertyName == nameof(SamplesViewModel.IsViewing) && viewModel.IsViewing) Focus();
-                };
-        };
+    }
+
+    // The keys of the large view must arrive here, wherever the focus was. Listening only while shown,
+    // so a view that was replaced by another place is let go.
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SamplesViewModel.IsViewing) && sender is SamplesViewModel { IsViewing: true }) Focus();
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (DataContext is SamplesViewModel viewModel) viewModel.PropertyChanged += OnViewModelChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        if (DataContext is SamplesViewModel viewModel) viewModel.PropertyChanged -= OnViewModelChanged;
+        base.OnDetachedFromVisualTree(e);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

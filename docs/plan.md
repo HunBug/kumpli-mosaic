@@ -69,7 +69,9 @@ embeddings stored. Not yet tried on a GPU.
   `borrowed.md`; the worker checks free GPU memory before loading and waits when there is too little.
 - **Not now:** grouping, naming, a second tool.
 
-### [ ] 2.3 Runs and results in the desktop app
+### [x] 2.3 Runs and results in the desktop app
+
+The places ask the server again every one or two seconds while open (decision 29); no event stream yet.
 
 - **Goal:** Boo starts a run and watches boxes appear.
 - **Done when:** the Runs place starts a run on a sample, shows progress, speed and failures live, and can stop,

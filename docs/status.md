@@ -4,31 +4,32 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-29): **81 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-29): **85 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
-| 1.1 Skeleton | Done |
-| 1.2 Scan | Done. Tried on the real `kumplisagok/2004`: 1,020 files (928 photos, 71 videos), no failures |
-| 1.3 Thumbnails and the grid | Built and tested. **Left: Boo looks at the real sample in the app** (below) |
+| 1.1 Skeleton, 1.2 Scan, 1.3 Thumbnails and grid | Done. Boo looked at the real 2004 sample: fine |
 | 2.1 Runs, queue, worker, stand-in tool | Done |
-| 3.1 Persons and facts | Done (ahead of order, see `plan.md`) |
+| 2.2 InsightFace | Done on the CPU. Tried by hand on the test paintings; **not yet on our photos, not yet on a GPU** |
+| 2.3 Runs and Results places | Done |
+| 3.1 Persons and facts | Done (ahead of order) |
 | 4.1 Scoring | Only the rule for boxes in `Mosaic.Core`, with tests |
 
 ## Next
 
-1. **Boo: look at the 2004 sample** to close task 1.3. The development database already holds the scan and a sample
-   called `2004`:
+1. **Boo: the first real experiment.** Three terminals:
 
    ```
-   scripts/dev server      # needs src/Mosaic.Server/appsettings.Local.json with the kumplisagok root (it is there on the laptop)
-   scripts/dev desktop     # in a second terminal; pick the sample "2004"
+   scripts/dev server
+   scripts/dev worker      # first time on a machine: cd tools/insightface && uv sync && uv run setup.py
+   scripts/dev desktop
    ```
 
-   Is scrolling smooth? Is the first load of thumbnails bearable over the network mount? Write the answer here.
-2. **Task 2.2**: InsightFace as the first real tool (`tools/insightface/`, own `uv` environment, CPU on the laptop).
-   It will need what the draft tool contract leaves open: embeddings, and the GPU memory check in the worker.
-3. **Task 2.3**: the Runs and Results places in the desktop app, with live updates (SSE is not built yet).
+   In Runs: tool `insightface`, sample `2004`, settings `{}`, Start. On the laptop CPU expect about 2 seconds a
+   photo, so about half an hour for 928. Watch the boxes arrive in Results. Write here what you see: missed
+   faces, wrong boxes, speed.
+2. **Task 3.2**: the Verify place (the API for facts is there).
+3. Then 4.1 (the scoring API), 4.2 (a second face tool), 4.3 (Compare).
 
 ## What exists
 
@@ -36,8 +37,10 @@ Code exists and is tested (2026-12-29): **81 tests, all pass** (`scripts/dev tes
   `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`),
   `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Three migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
-- `Mosaic.Desktop`: the Samples place (scan a folder, make a sample, grid, large view). The other four places
-  are shown as "later".
+- `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
+  retry, delete; the runners), Results (the sample's pictures with the run's boxes, also while it runs). Verify and
+  Compare are shown as "later".
+- `tools/insightface`: faces with box, score, five landmarks and a 512-number embedding.
 - `tools/standin`: invents boxes; can be told to fail, crash, hang or return a bad box. Used by the tests.
 - `Mosaic.Core`: media types, dates from file names, `Box` and overlap, fact kinds, the scoring rule.
 
@@ -55,8 +58,10 @@ Code exists and is tested (2026-12-29): **81 tests, all pass** (`scripts/dev tes
 ## Broken or unfinished
 
 - Nothing is known to be broken.
-- Not built yet, though the architecture names them: live updates (SSE), embeddings and pgvector tables, the GPU
-  memory check, guest runners' cache rules, engines, pictures of videos, pre-making thumbnails after a scan.
+- Not built yet, though the architecture names them: an event stream (the app asks again instead), guest runners'
+  cache rules, engines, pictures of videos, pre-making thumbnails after a scan, the GPU build of onnxruntime.
+- The failures list in Runs shows asset numbers, not file names.
+- A server started before a rebuild keeps running the old code. If something new seems missing, restart it.
 - The desktop grid keeps every loaded thumbnail in memory. Fine for a thousand; needs a limit before a whole year
   of 8,000.
 
@@ -72,3 +77,4 @@ Code exists and is tested (2026-12-29): **81 tests, all pass** (`scripts/dev tes
 |---|---|
 | 2026-12-29 | Restart. Vision, architecture, decisions 1-24, guidelines and plan written |
 | 2026-12-29 | Tasks 1.1, 1.2, 2.1, 3.1 done; 1.3 built; scoring rule in Core. 81 tests |
+| 2026-12-29 | 1.3 ticked by Boo. Tasks 2.2 (InsightFace, embeddings, GPU check) and 2.3 (Runs and Results places) done. 85 tests |

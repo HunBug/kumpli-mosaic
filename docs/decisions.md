@@ -34,6 +34,9 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 26 | 2026-12-29 | Metadata is read with MetadataExtractor in-process, not exiftool; pictures through the system's libvips, not the bundled one. Changes P14 | One process less; the bundled libvips cannot read phone HEIC | AI |
 | 27 | 2026-12-29 | Tools get photos upright, as JPEG, longest side 2048, and regions are fractions of the picture. In the draft tool contract | So a box means the same for every tool and every size, and HEIC needs no support in tools | AI, for Boo to confirm |
 | 28 | 2026-12-29 | Fact kinds so far: `face` and `person`, each with answer yes, no or withdrawn. A new kind is added on purpose in `Mosaic.Core/Facts.cs` | Start with what the first experiment needs | AI |
+| 29 | 2026-12-29 | The desktop app asks the server again every 1 to 2 seconds while a place is open, instead of an event stream (SSE). SSE comes when asking again hurts | Much less to build and to go wrong; fast enough for one user | AI, for Boo to confirm |
+| 30 | 2026-12-29 | A guess is drawn dashed in amber, a verified box solid in green, on every screen | Vision V3: always see what is verified | AI, for Boo to confirm |
+| 31 | 2026-12-29 | Embeddings are kept in one pgvector column without a fixed length, with the model's name beside it. Indexes are added per model when search needs them | Each model has its own length; nothing searches yet | AI |
 
 ## Proposed (AI), to confirm while building
 

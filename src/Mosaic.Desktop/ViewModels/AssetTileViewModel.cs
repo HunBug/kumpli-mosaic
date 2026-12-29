@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mosaic.Contracts;
+using Mosaic.Desktop.Controls;
 using Mosaic.Desktop.Services;
 
 namespace Mosaic.Desktop.ViewModels;
@@ -19,6 +20,13 @@ public sealed partial class AssetTileViewModel(AssetDto asset, PictureCache pict
     /// <summary>Why there is no picture, when there is none.</summary>
     [ObservableProperty]
     public partial string? Problem { get; set; }
+
+    /// <summary>What a run found in this picture. Empty in places that show no run.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Badge))]
+    public partial IReadOnlyList<BoxMark> Boxes { get; set; } = [];
+
+    public string? Badge => Boxes.Count == 0 ? null : Boxes.Count.ToString(CultureInfo.InvariantCulture);
 
     public string Caption => Asset.BestDate is { } date
         ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)

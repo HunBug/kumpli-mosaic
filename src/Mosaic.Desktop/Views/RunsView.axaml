@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:c="using:Mosaic.Contracts"
+             x:Class="Mosaic.Desktop.Views.RunsView"
+             x:DataType="vm:RunsViewModel">
+    <Grid ColumnDefinitions="300,*" RowDefinitions="Auto,*">
+        <Border Grid.ColumnSpan="2" Background="#883A1010" Padding="10,6" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="OK" Command="{Binding DismissErrorCommand}" Padding="10,2" />
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" Padding="10">
+            <StackPanel Spacing="6">
+                <TextBlock Text="New run" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="#FFE0C080" FontSize="12"
+                           IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                <TextBlock Text="Tool" Opacity="0.7" FontSize="11" />
+                <ComboBox ItemsSource="{Binding Tools}" SelectedItem="{Binding SelectedTool}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="c:ToolInfo">
+                            <TextBlock><Run Text="{Binding Name}" /><Run Text="  " /><Run Text="{Binding Version}" Foreground="Gray" /></TextBlock>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="Sample" Opacity="0.7" FontSize="11" />
+                <ComboBox ItemsSource="{Binding Samples}" SelectedItem="{Binding SelectedSample}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="c:SampleDto">
+                            <TextBlock><Run Text="{Binding Name}" /><Run Text="  " /><Run Text="{Binding AssetCount}" Foreground="Gray" /><Run Text=" files" Foreground="Gray" /></TextBlock>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="Settings (JSON; {} for the tool's own choices)" Opacity="0.7" FontSize="11" />
+                <TextBox Text="{Binding SettingsText}" AcceptsReturn="True" MinHeight="60" FontFamily="monospace" />
+                <Button Content="Start the run" Command="{Binding StartCommand}" HorizontalAlignment="Stretch" />
+
+                <TextBlock Text="Runners" FontWeight="SemiBold" Margin="0,18,0,0" />
+                <ItemsControl ItemsSource="{Binding Runners}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RunnerRow">
+                            <Border Background="#18FFFFFF" CornerRadius="3" Padding="8,6" Margin="0,2">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title}" />
+                                    <TextBlock Text="{Binding Doing}" Opacity="0.7" FontSize="11" />
+                                    <TextBlock Text="{Binding Tools}" Opacity="0.5" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="1" Grid.Column="1" Margin="10">
+            <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0" Spacing="6"
+                        IsVisible="{Binding SelectedRun, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding SelectedRun.Detail}" Opacity="0.7" FontSize="11" TextTrimming="CharacterEllipsis" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Stop" Command="{Binding StopCommand}" />
+                    <Button Content="Resume" Command="{Binding ResumeCommand}" />
+                    <Button Content="Try the failed ones again" Command="{Binding RetryFailedCommand}" />
+                    <Button Content="Delete the run and what it found" Command="{Binding DeleteCommand}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding Failures}" MaxHeight="140">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="c:RunItemDto">
+                            <TextBlock FontSize="11" TextTrimming="CharacterEllipsis" Foreground="#FFE0A0A0">
+                                <Run Text="asset " /><Run Text="{Binding AssetId}" /><Run Text=", " /><Run Text="{Binding Attempts}" /><Run Text=" tries: " /><Run Text="{Binding Error}" />
+                            </TextBlock>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+            <TextBlock DockPanel.Dock="Top" Text="Runs" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <ListBox ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:RunRow">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="{Binding Title}" />
+                            <ProgressBar Value="{Binding Progress}" Maximum="100" Height="6" />
+                            <TextBlock Text="{Binding Numbers}" Opacity="0.75" FontSize="11" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+    </Grid>
+</UserControl>

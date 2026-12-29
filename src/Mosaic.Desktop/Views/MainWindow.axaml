@@ -21,12 +21,20 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:PlaceItem">
                             <Button Content="{Binding Label}" IsEnabled="{Binding Exists}"
+                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OpenCommand}"
+                                    CommandParameter="{Binding}"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,2" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
         </Border>
-        <views:SamplesView DataContext="{Binding Samples}" />
+        <ContentControl Content="{Binding Current}">
+            <ContentControl.DataTemplates>
+                <DataTemplate DataType="vm:SamplesViewModel"><views:SamplesView /></DataTemplate>
+                <DataTemplate DataType="vm:RunsViewModel"><views:RunsView /></DataTemplate>
+                <DataTemplate DataType="vm:ResultsViewModel"><views:ResultsView /></DataTemplate>
+            </ContentControl.DataTemplates>
+        </ContentControl>
     </DockPanel>
 </Window>

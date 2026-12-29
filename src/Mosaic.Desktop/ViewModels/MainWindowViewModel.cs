@@ -12,21 +12,39 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     {
         _client = client;
         Samples = new SamplesViewModel(client, pictures);
+        Runs = new RunsViewModel(client);
+        Results = new ResultsViewModel(client, pictures);
+        Places =
+        [
+            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Verify", null), new("Compare", null),
+        ];
+        Current = Samples;
     }
 
     public SamplesViewModel Samples { get; }
+    public RunsViewModel Runs { get; }
+    public ResultsViewModel Results { get; }
 
     /// <summary>The places of the lab. Only the ones that exist can be opened.</summary>
-    public IReadOnlyList<PlaceItem> Places { get; } =
-    [
-        new("Samples", true), new("Runs", false), new("Results", false), new("Verify", false), new("Compare", false),
-    ];
+    public IReadOnlyList<PlaceItem> Places { get; }
+
+    [ObservableProperty]
+    public partial ViewModelBase Current { get; set; }
 
     [ObservableProperty]
     public partial string ServerStatus { get; set; } = "Connecting…";
 
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
+
+    [RelayCommand]
+    private void Open(PlaceItem place)
+    {
+        if (place.ViewModel is null || ReferenceEquals(place.ViewModel, Current)) return;
+        (Current as IPlace)?.Leave();
+        Current = place.ViewModel;
+        (Current as IPlace)?.Enter();
+    }
 
     [RelayCommand]
     public async Task ConnectAsync()
@@ -49,7 +67,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     }
 }
 
-public sealed record PlaceItem(string Name, bool Exists)
+public sealed record PlaceItem(string Name, ViewModelBase? ViewModel)
 {
+    public bool Exists => ViewModel is not null;
     public string Label => Exists ? Name : Name + " (later)";
 }

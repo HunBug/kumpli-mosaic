@@ -39,6 +39,17 @@ One entry each: what, when found, why it matters. PiKoRe's list for the same C# 
 - **`0.2 + 0.4` is not `0.6`:** two boxes that only touch gave a sliver of overlap. `Box.Overlap` treats anything
   under a millionth as nothing. *2026-12-29.*
 
+## Native libraries
+
+- **libvips and Avalonia must not load in the wrong order in one process.** The system's libvips brings the
+  system's HarfBuzz; Avalonia ships its own (`libHarfBuzzSharp`). When libvips loads first, Avalonia's text shaping
+  calls into the system's copy and the process dies with a segmentation fault (`hb_shape_plan_create_cached2`) or
+  "malloc(): invalid size", with no test output at all. Only the desktop tests hold both (server and app in one
+  process); `tests/Mosaic.Desktop.Tests/TestApp.cs` shapes one text before any test starts. Found with
+  `coredumpctl info`. Never put libvips into the desktop app itself. *2026-12-29.*
+- **A test run that reports fewer tests than expected, or exit code 134 or 139, is a native crash**, not a pass.
+  *2026-12-29.*
+
 ## Our files
 
 - `kumplisagok/2004`: 1,020 files: 928 photos, 71 videos, 9 text, 1 audio, 11 other. 852 have a date in the

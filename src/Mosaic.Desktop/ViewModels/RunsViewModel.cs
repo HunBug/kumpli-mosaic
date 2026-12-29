@@ -1,0 +1,219 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Mosaic.Contracts;
+using Mosaic.Desktop.Services;
+
+namespace Mosaic.Desktop.ViewModels;
+
+/// <summary>One run as the list shows it.</summary>
+public sealed record RunRow(RunDto Run)
+{
+    public string Title => $"#{Run.Id}  {Run.Tool}  on  {Run.SampleName}";
+    public double Progress => Run.Total == 0 ? 0 : 100.0 * (Run.Done + Run.Failed) / Run.Total;
+    public string Numbers => string.Create(CultureInfo.InvariantCulture,
+        $"{Run.State}   {Run.Done + Run.Failed} of {Run.Total}   {Run.Findings} found   {Run.Failed} failed") +
+        (Run.AverageMs is { } ms ? string.Create(CultureInfo.InvariantCulture, $"   {ms / 1000:0.00} s each") : "");
+    public string Detail => $"{Run.Tool} {Run.ToolVersion}   settings {Run.Settings.GetRawText()}";
+    public bool CanStop => Run.State == RunState.Running;
+    public bool CanResume => Run.State == RunState.Stopped;
+    public bool HasFailures => Run.Failed > 0;
+}
+
+public sealed record RunnerRow(RunnerDto Runner, DateTime Now)
+{
+    public string Title => Runner.Name + (Runner.Paused ? "  (paused)" : "");
+    public bool IsAway => Now - Runner.LastSeenAt > TimeSpan.FromSeconds(60);
+    public string Doing => IsAway ? "not seen for a while"
+        : Runner.ItemsInHand > 0 ? $"working on {Runner.ItemsInHand}" : "waiting for work";
+    public string Tools => string.Join(", ", Runner.Tools.Select(tool => tool.Name));
+}
+
+/// <summary>The Runs place: start a tool on a sample, watch it, stop, resume, retry, delete. Also who the runners are.</summary>
+public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, IPlace
+{
+    private CancellationTokenSource? _watching;
+
+    public ObservableCollection<RunRow> Runs { get; } = [];
+    public ObservableCollection<RunnerRow> Runners { get; } = [];
+    public ObservableCollection<ToolInfo> Tools { get; } = [];
+    public ObservableCollection<SampleDto> Samples { get; } = [];
+    public ObservableCollection<RunItemDto> Failures { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StopCommand), nameof(ResumeCommand), nameof(RetryFailedCommand), nameof(DeleteCommand))]
+    public partial RunRow? SelectedRun { get; set; }
+
+    [ObservableProperty]
+    public partial ToolInfo? SelectedTool { get; set; }
+
+    [ObservableProperty]
+    public partial SampleDto? SelectedSample { get; set; }
+
+    [ObservableProperty]
+    public partial string SettingsText { get; set; } = "{}";
+
+    [ObservableProperty]
+    public partial string? Error { get; set; }
+
+    [ObservableProperty]
+    public partial string? Hint { get; set; }
+
+    public void Enter()
+    {
+        _watching?.Cancel();
+        var watching = _watching = new CancellationTokenSource();
+        _ = WatchAsync(watching.Token);
+    }
+
+    public void Leave() => _watching?.Cancel();
+
+    /// <summary>Runs change while we look: ask again every second for as long as this place is open.</summary>
+    private async Task WatchAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            await RefreshAsync();
+            try { await Task.Delay(1000, ct); } catch (OperationCanceledException) { return; }
+        }
+    }
+
+    public async Task RefreshAsync()
+    {
+        try
+        {
+            var runs = await client.RunsAsync();
+            var runners = await client.RunnersAsync();
+            var tools = await client.ToolsAsync();
+            var samples = await client.SamplesAsync();
+
+            var selected = SelectedRun?.Run.Id;
+            if (Replace(Runs, runs.Select(run => new RunRow(run))))
+                SelectedRun = Runs.FirstOrDefault(row => row.Run.Id == selected);
+            var now = DateTime.UtcNow;
+            now = new DateTime(now.Ticks - now.Ticks % TimeSpan.FromSeconds(30).Ticks, DateTimeKind.Utc);   // coarse, so the list is not redrawn every second
+            Replace(Runners, runners.Select(runner => new RunnerRow(runner with { LastSeenAt = Coarse(runner.LastSeenAt) }, now)));
+
+            // The pickers keep what is picked when nothing changed, so typing a run's settings is not disturbed.
+            var tool = SelectedTool;
+            if (Replace(Tools, tools))
+            {
+                SelectedTool = Tools.FirstOrDefault(t => t.Name == tool?.Name && t.Version == tool.Version) ?? Tools.FirstOrDefault();
+            }
+            var sample = SelectedSample?.Id;
+            if (Replace(Samples, samples))
+            {
+                SelectedSample = Samples.FirstOrDefault(s => s.Id == sample) ?? Samples.FirstOrDefault();
+            }
+            Hint = Tools.Count == 0 ? "No tool is known yet. Start a worker: scripts/dev worker"
+                : Samples.Count == 0 ? "There is no sample yet. Make one in the Samples place." : null;
+
+            if (SelectedRun is { HasFailures: true } failing)
+                Replace(Failures, await client.FailedItemsAsync(failing.Run.Id));
+            else if (Failures.Count > 0) Failures.Clear();
+            if (Error?.StartsWith("The server", StringComparison.Ordinal) == true) Error = null;
+        }
+        catch (MosaicApiException e)
+        {
+            Error = e.Message;
+        }
+    }
+
+    /// <summary>Puts the new list in place only when something really changed, so lists do not flicker or lose their place.</summary>
+    private static DateTime Coarse(DateTime value) => new(value.Ticks - value.Ticks % TimeSpan.FromSeconds(30).Ticks, DateTimeKind.Utc);
+
+    private static bool Replace<T>(ObservableCollection<T> target, IEnumerable<T> items)
+    {
+        var list = items.ToList();
+        if (Same(list, target)) return false;
+        target.Clear();
+        foreach (var item in list) target.Add(item);
+        return true;
+    }
+
+    // Our shapes hold lists and JSON, which do not compare by value on their own. Their JSON text does.
+    private static bool Same<T>(IReadOnlyCollection<T> a, IReadOnlyCollection<T> b) =>
+        a.Count == b.Count && JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
+
+    [RelayCommand]
+    private async Task StartAsync()
+    {
+        if (SelectedTool is not { } tool || SelectedSample is not { } sample)
+        {
+            Error = "Pick a tool and a sample first.";
+            return;
+        }
+        JsonElement settings;
+        try
+        {
+            settings = JsonDocument.Parse(string.IsNullOrWhiteSpace(SettingsText) ? "{}" : SettingsText).RootElement;
+            if (settings.ValueKind != JsonValueKind.Object) throw new JsonException();
+        }
+        catch (JsonException)
+        {
+            Error = "The settings must be JSON in braces, for example {\"minScore\": 0.6}. Leave {} for the tool's own choices.";
+            return;
+        }
+        await GuardAsync(async () =>
+        {
+            var run = await client.CreateRunAsync(new CreateRunRequest(tool.Name, sample.Id, tool.Version, settings));
+            await RefreshAsync();
+            SelectedRun = Runs.FirstOrDefault(row => row.Run.Id == run.Id);
+        });
+    }
+
+    private bool CanStop() => SelectedRun is { CanStop: true };
+    private bool CanResume() => SelectedRun is { CanResume: true };
+    private bool HasFailures() => SelectedRun is { HasFailures: true };
+    private bool HasSelection() => SelectedRun is not null;
+
+    [RelayCommand(CanExecute = nameof(CanStop))]
+    private Task StopAsync() => ActAsync("stop");
+
+    [RelayCommand(CanExecute = nameof(CanResume))]
+    private Task ResumeAsync() => ActAsync("resume");
+
+    [RelayCommand(CanExecute = nameof(HasFailures))]
+    private Task RetryFailedAsync() => ActAsync("retry-failed");
+
+    private async Task ActAsync(string action)
+    {
+        if (SelectedRun is not { } row) return;
+        await GuardAsync(async () =>
+        {
+            await client.RunActionAsync(row.Run.Id, action);
+            await RefreshAsync();
+        });
+    }
+
+    /// <summary>Removes the run and everything it found. Facts made from its findings stay.</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private async Task DeleteAsync()
+    {
+        if (SelectedRun is not { } row) return;
+        await GuardAsync(async () =>
+        {
+            await client.DeleteRunAsync(row.Run.Id);
+            SelectedRun = null;
+            await RefreshAsync();
+        });
+    }
+
+    [RelayCommand]
+    private void DismissError() => Error = null;
+
+    private async Task GuardAsync(Func<Task> action)
+    {
+        try
+        {
+            Error = null;
+            await action();
+        }
+        catch (MosaicApiException e)
+        {
+            Error = e.Message;
+        }
+    }
+}

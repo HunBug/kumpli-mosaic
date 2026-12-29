@@ -57,6 +57,34 @@ public sealed class MosaicClient(HttpClient http, string serverName)
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
+    public Task<List<ToolInfo>> ToolsAsync(CancellationToken ct = default) => GetAsync<List<ToolInfo>>("tools", ct);
+
+    public Task<List<RunnerDto>> RunnersAsync(CancellationToken ct = default) => GetAsync<List<RunnerDto>>("runners", ct);
+
+    public Task<List<RunDto>> RunsAsync(CancellationToken ct = default) => GetAsync<List<RunDto>>("runs", ct);
+
+    public Task<RunDto> RunAsync(long id, CancellationToken ct = default) => GetAsync<RunDto>($"runs/{id}", ct);
+
+    public async Task<RunDto> CreateRunAsync(CreateRunRequest request, CancellationToken ct = default)
+    {
+        var response = await SendAsync(() => http.PostAsJsonAsync("runs", request, ct));
+        await EnsureOkAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<RunDto>(ct))!;
+    }
+
+    /// <param name="action">stop, resume or retry-failed</param>
+    public async Task RunActionAsync(long id, string action, CancellationToken ct = default) =>
+        await EnsureOkAsync(await SendAsync(() => http.PostAsync($"runs/{id}/{action}", null, ct)), ct);
+
+    public async Task DeleteRunAsync(long id, CancellationToken ct = default) =>
+        await EnsureOkAsync(await SendAsync(() => http.DeleteAsync($"runs/{id}", ct)), ct);
+
+    public Task<List<RunItemDto>> FailedItemsAsync(long runId, CancellationToken ct = default) =>
+        GetAsync<List<RunItemDto>>($"runs/{runId}/items?state=failed", ct);
+
+    public Task<List<StoredFindingDto>> FindingsAsync(long runId, CancellationToken ct = default) =>
+        GetAsync<List<StoredFindingDto>>($"runs/{runId}/findings", ct);
+
     private async Task<T> GetAsync<T>(string url, CancellationToken ct, bool acceptAnyStatus = false)
     {
         var response = await SendAsync(() => http.GetAsync(url, ct));
