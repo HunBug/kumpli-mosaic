@@ -23,17 +23,23 @@ challenge it.
 ## Where things run
 
 ```
- laptop (pipin-tarupin)          lara (always on, Docker)                 neolinux (GPU, 6 GB)
-+--------------------+   HTTP   +--------------------------------+  HTTP  +---------------------------+
-| Mosaic Desktop     | <------> | Mosaic Server (C#)             | <----> | Mosaic Worker (C#)        |
-| Avalonia           |   SSE    |  API, scanner, runs, scoring   |        |  starts and feeds tools   |
-+--------------------+          |  Postgres + pgvector           |        |  tools/insightface (py)   |
-                                |  derived files (folder)        |        |  tools/nsfw-... (py)      |
-                                |  archive, mounted read-only    |        |  Ollama (already there)   |
-                                |  Mosaic Worker (CPU tools)     |        +---------------------------+
-                                |  engines: Immich (hidden)      |
-                                +--------------------------------+
+ laptop (pipin-tarupin)        lara: the centre (always on)            neolinux: the heavy lifting (GPU, 6 GB)
++------------------+   HTTP   +------------------------------+  HTTP  +----------------------------------+
+| Mosaic Desktop   | <------> | Mosaic Server (C#)           | <----> | Mosaic Worker (C#)               |
+| Avalonia         |   SSE    |  API, scanner, runs, queue,  |        |  starts and feeds tools          |
++------------------+          |  scoring, thumbnails         |        |  tools/insightface, nsfw-... (py)|
+                              | Postgres + pgvector          |        |  engines: Immich, Ollama         |
+                              | derived files, facts files   |        |  local file cache                |
+                              | archive, mounted read-only   |        +----------------------------------+
+                              +------------------------------+          more runners can join later
 ```
+
+- **lara decides, neolinux computes** (decision 24). lara holds everything that must not be lost and hands out the
+  work. neolinux runs the models and the engines, and holds nothing that cannot be made again.
+- Light work that needs no model (hashing, metadata, thumbnails) is done by the server itself on lara.
+- **An engine that wants a folder of files** (Immich) gets one from the worker: the worker downloads the sample into
+  its cache and gives that folder to the engine read-only. For a whole-archive run a read-only network mount of the
+  archive on neolinux can replace the download.
 
 - The desktop app and the workers need **no mounts and no database access**. They get files and send results
   through the API. This also keeps "the archive is read-only" true by construction: only the server can see it, and
@@ -81,7 +87,7 @@ started with the server's address and a token (decision 16).
 | `Mosaic.Worker` | Runs on any number of machines. Asks the server for work, starts the right tool, feeds it files, sends results back, one GPU tool loaded per GPU at a time | .NET generic host |
 | `Mosaic.Desktop` | The lab: samples, runs, results on the media, verify, compare | Avalonia, CommunityToolkit.Mvvm, LibVLCSharp for video, later Mapsui for maps |
 | `tools/<name>/` | One model or tool each | Python with `uv` (own locked environment per tool), or any program |
-| Engines | Whole apps we borrow | Docker on lara, adapter in the worker |
+| Engines | Whole apps we borrow | Docker on neolinux, adapter in the worker |
 | Database | Everything we know | Postgres 18 + pgvector, in Docker on lara |
 
 Later, not now: `Mosaic.Web` for end users (stage 5 of the vision). It will be a second client of the same API.
@@ -115,8 +121,19 @@ Three rules make the vision's promises hold:
 writing in a photographed diary page. All of it ends up as text on a region (facts or findings), and one search
 covers it. An importer splits a chat export into messages with sender and time.
 
-Facts are also written out as plain files (one JSON line per fact) on every change day, so the verified set
-survives even the loss of the database.
+### Facts are never lost
+
+Verified data is the most valuable thing Mosaic holds, because it costs our own evenings. Four layers protect it:
+
+1. **Facts are only added, never changed or removed.** A correction is a new fact that replaces the old one; "undo"
+   is a new fact too. The whole history stays, and no bug in an update can damage old facts.
+2. **No run, tool or engine can touch them.** Only a person's action in the app writes a fact. Deleting an
+   experiment, a tool or even every finding leaves all facts in place.
+3. **A second copy as plain files.** Every fact is also written as one JSON line to a folder outside the database,
+   with the file's content hash and the region, not a database number. So the facts can be read without Mosaic and
+   loaded into an empty database, and they still fit the photos if paths or the schema change.
+4. **Backups.** The database and the facts folder are on lara and go into lara's existing backups. A restore test
+   ("empty database, load the facts files, all facts are back") is part of the test suite.
 
 ## Main tables
 
@@ -158,7 +175,7 @@ Candidates for the first comparison (versions and licences to be checked when ea
 | Tool | How it is reached | Why |
 |---|---|---|
 | InsightFace `buffalo_l` (detector SCRFD + recogniser ArcFace) | Python leaf on neolinux | The usual strong baseline. Weights are for non-commercial use, which fits us |
-| Immich as an engine | Immich on lara with the sample as a read-only external library; adapter reads its faces and people | Shows what a whole app gives, including its grouping into people |
+| Immich as an engine | Immich on neolinux with the sample as a read-only external library; adapter reads its faces and people | Our baseline: what a whole, popular app gives, including its grouping into people |
 | A second model family (for example YuNet + SFace, or RetinaFace + FaceNet via DeepFace) | Python leaf | A real alternative, so that "compare" compares something |
 
 No Google Photos baseline: there is no Takeout, and our own verified set is the only yardstick we need.
@@ -189,7 +206,7 @@ Live updates come from the server as a stream of events (SSE). The app keeps a t
 
 ## Steps (stage 1 and 2 of the vision)
 
-Each step ends with something Boo can see and use.
+Each step ends with something Boo can see and use. The steps are cut into tasks in `plan.md`.
 
 | # | Step | Seen on screen |
 |---|---|---|
@@ -213,7 +230,7 @@ that needs another tool's findings says so in `tool.json`).
 
 ```
 src/Mosaic.Core/  src/Mosaic.Contracts/  src/Mosaic.Server/  src/Mosaic.Worker/  src/Mosaic.Desktop/
-tools/<name>/     tests/     deploy/ (compose for lara, unit for neolinux)     docs/
+tools/<name>/     tests/     deploy/ (compose for lara, compose and unit for neolinux)     docs/
 ```
 
 ## Existing pieces to look at
@@ -236,6 +253,5 @@ The latest .NET (11 at the time of writing) for all C# projects (decision 20).
 
 ## Open points
 
-1. **May private files pass through the TD-Office machines** as guest runners? Not yet, to be decided later and
+**May private files pass through the TD-Office machines** as guest runners? Not yet, to be decided later and
    done very carefully (decision 19). Until then only home runners exist.
-2. **May Immich run on lara as a hidden engine** (disk and memory)? Needed at step 4 at the earliest.

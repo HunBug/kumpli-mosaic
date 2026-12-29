@@ -52,3 +52,16 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+# Mosaic: local settings, data and models never go into git
+appsettings.Local.json
+*.local.json
+.env
+.env.*
+/data/
+/derived/
+/models/
+/sample/
+# Python tools
+.venv/
+__pycache__/
+*.pyc

@@ -1,0 +1,57 @@
+# Working on Kumpli Mosaic
+
+For every AI coding session (Claude Code, Codex or other). Read this first, every time.
+
+Mosaic is a private project of Boo and Maa: our own AI lab over our family archive, growing into a memory browser.
+Boo decides; AI writes most of the code. Boo is not a native English speaker: write docs and messages in short,
+plain sentences.
+
+## At the start of a session
+
+1. Read `docs/status.md`: where the work stands and what is next.
+2. Read the task you will work on in `docs/plan.md`. Work on **one task** per session unless Boo says otherwise.
+3. Read `docs/coding.md` before writing code.
+4. Look things up when needed, don't guess: `docs/vision.md` (why), `docs/architecture.md` (how),
+   `docs/decisions.md` (what is settled).
+
+## At the end of a session
+
+1. Everything builds and all tests pass. If not, say so plainly in `docs/status.md`.
+2. Update `docs/status.md`: what was done, what is next, what is broken or unfinished.
+3. Tick the task in `docs/plan.md` only when its "done when" is really true and you have seen it yourself.
+4. New decision or changed decision: add a row to `docs/decisions.md`. Never delete or rewrite old rows.
+5. Something surprising about a library or tool: add it to `docs/discoveries.md`.
+6. Commit when Boo asked for it. Never push; this repository has no remote unless Boo adds one.
+
+## Red lines (never, without asking Boo first)
+
+1. **Never write to, move, rename or delete anything in the archive.** Code opens archive files read-only. Tests
+   prove it.
+2. **Never put real family data in git:** no photos, faces, names, texts, face crops, embeddings, database dumps or
+   screenshots that show them. Tests use the made-up files in `tests/fixtures/`.
+3. **Nothing leaves our machines.** No cloud model, no telemetry, no upload, no API key for an outside service.
+   Downloading a model or a package is fine; sending our data out is not.
+4. **Never weaken the protection of facts** (human-verified data). Facts are only added. No code path updates or
+   deletes a fact row, and no tool, run or engine writes one. See "Facts are never lost" in `docs/architecture.md`.
+5. **Only home runners.** Do not set up or use a runner on a company (TD-Office) machine (decision 19).
+6. **Do not run anything on lara or neolinux** (deploy, Docker, services, GPU jobs) unless the task says so or Boo
+   asks. Development and tests run on the machine you are on.
+
+## When to stop and ask Boo
+
+- The task cannot be done without breaking a rule in this file or a decision in `docs/decisions.md`.
+- The task needs something the docs do not settle and the choice is hard to change later (a new service, a new
+  language, a change of the tool contract, a change to how facts are stored).
+- The "done when" of the task cannot be reached. Do not change the "done when" to fit what was built.
+- You are about to do work that is not in the task ("while I am here"). Write it under "Ideas" in `docs/status.md`
+  instead.
+
+Small choices (a name, a file layout, a helper library with a common licence) you make yourself and note in the
+session summary.
+
+## Honesty
+
+- Say "not done" and "not tested" when that is the case. A half-working feature reported as done costs more than
+  an unfinished one.
+- If a test fails, show the failure. Do not delete, skip or loosen a test to make it pass; fix the code, or ask.
+- Do not claim a library can do something without checking its current documentation. Versions move fast.

@@ -16,12 +16,16 @@ model or tool, look, compare, keep what is good. Our UI and catalog on top, borr
 
 **Shape:** core, worker and desktop app (Avalonia) in C#; model tools as Python leaves; one Postgres.
 
-**Next step:** step 1 in `docs/architecture.md`: scan the first sample (our photos from 2004) and show it in the desktop
-app.
+**Next step:** task 1.1 in `docs/plan.md`.
 
 ## Docs
 
+- `AGENTS.md`: how an AI coding session works here, and the red lines. Start here
+- `docs/status.md`: where the work stands and what is next
+- `docs/plan.md`: the tasks, in order, each with its "done when"
+- `docs/coding.md`: coding guidelines
 - `docs/vision.md`: what it is for, use cases, principles, non-goals
 - `docs/architecture.md`: the parts, the concepts, the tool contract and the build steps
 - `docs/decisions.md`: what is decided, what is only proposed, what is open
+- `docs/borrowed.md`, `docs/discoveries.md`: borrowed parts with licences; surprises found on the way
 - `docs/archive/`: the old Mosaic and PiKoRe documents

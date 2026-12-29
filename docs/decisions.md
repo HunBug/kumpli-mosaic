@@ -28,6 +28,8 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 20 | 2026-12-29 | The latest .NET version. Answers open question 12 | Boo | Boo |
 | 21 | 2026-12-29 | Hungarian is the target language; others are rare. Answers open question 13 | Boo | Boo |
 | 22 | 2026-12-29 | neolinux is meant to run all the time and its GPU may be used freely, but runners must cope with restarts, network loss and other programs using the GPU. Answers part of open question 11 | Boo | Boo |
+| 23 | 2026-12-29 | Immich may run as a hidden engine and serves as the baseline for faces. Answers the rest of open question 11 | Boo | Boo |
+| 24 | 2026-12-29 | lara is the central server and orchestrator; neolinux does the heavy lifting, so most engines and all model tools run there | Boo | Boo |
 
 ## Proposed (AI), to confirm while building
 
@@ -46,7 +48,7 @@ decision 4.
 | P9 | Engines and services (Immich, Ollama) are reached through an adapter in the worker and count as tools | - |
 | P10 | The tool contract stays minimal and is fixed only after three real tools (two face tools and NSFW) | Framework first, in both old plans |
 | P11 | Scoring is findings against facts, done by the core; the compare view shows the numbers and the files behind them | - |
-| P12 | Facts are also written out as plain JSON lines files | - |
+| P12 | Facts are only ever added (a correction is a new fact), no run or tool can touch them, they are also written out as plain JSON lines files keyed by content hash, and a restore from those files is tested | - |
 | P13 | First face tools to compare: InsightFace `buffalo_l`, Immich as an engine, one other model family | - |
 | P14 | Images through libvips (NetVips, reads HEIC), video through ffmpeg, metadata through exiftool; Npgsql + Dapper + DbUp as in PiKoRe | PiKoRe's ImageSharp and MetadataExtractor |
 
