@@ -1,0 +1,76 @@
+# Decisions
+
+Add new rows; don't delete old ones. If a decision changes, add a row that says which one it replaces.
+
+## Decided
+
+| ID | Date | Decision | Why | By |
+|---|---|---|---|---|
+| 1 | 2026-12-29 | One project: Kumpli Mosaic. PiKoRe is closed and kept as a reference | Same idea twice; Mosaic has the broader scope and no code to carry | Boo, on an AI recommendation |
+| 2 | 2026-12-29 | Code and code architecture start from scratch | Boo's wish | Boo |
+| 3 | 2026-12-29 | Universal: all media types, and all the things we want to do with them | The point of the project | Boo |
+| 4 | 2026-12-29 | Lab first: the first usable version is the experiment loop (sample, run, look, compare, promote). Search and daily views grow out of it | Boo's choice among find, browse, faces and lab | Boo |
+| 5 | 2026-12-29 | Boo is the only user at first, on a desktop. Maa joins when a view is pleasant enough | Boo's choice. Answers open question 7 and part of 3 | Boo |
+| 6 | 2026-12-29 | Our UI, our catalog and our glue; underneath, reuse as much as possible, including whole apps as hidden engines. Rules in `vision.md` | Boo's wish: full control on the surface, little built by ourselves | Boo |
+| 7 | 2026-12-29 | The project is for the result and as an AI playground. Not for learning a stack or practising infrastructure; AI writes most of the code | Boo's choice. Narrows open question 2: pick the stack that gives results fastest | Boo |
+| 8 | 2026-12-29 | The lab is the means; the end is a good memory browser that we use. We look for the best tools and engines and build our own where needed | Boo | Boo |
+| 9 | 2026-12-29 | First experiment: faces. Human-verified results are kept apart from model guesses and form a validated dataset, used to score models and later to tune them | Even Google Photos makes many mistakes; we may do better | Boo |
+| 10 | 2026-12-29 | An NSFW detector is the second kind of tool, wanted soon | Boo | Boo |
+| 11 | 2026-12-29 | Desktop app for Boo, lab and admin. A web page for end users comes later. Answers open question 3 | Web pages have inconveniences and limits for this kind of work | Boo |
+| 12 | 2026-12-29 | No cloud models, for now. Answers open question 9 | Boo; may change later | Boo |
+| 13 | 2026-12-29 | Mosaic stands alone, not part of Kumpli-Lab. Connectors maybe later. Answers open question 1 | Boo | Boo |
+| 14 | 2026-12-29 | All text is read, from every source: text files, chats, SMS, speech turned into text, photographed diary pages. No source is left out as too private. Answers open question 5 | The main point is to reach, remember and search old memories in any form | Boo |
+| 15 | 2026-12-29 | Core in C#. Python only where needed: on the leaves and for third-party AI tools. The desktop app may be any lightweight technology. Answers open question 2 | Boo | Boo |
+| 16 | 2026-12-29 | GPU runners are configurable and there can be several. Besides neolinux, the TD-Office machines can be used sometimes | More and bigger GPUs when they are free | Boo |
+| 17 | 2026-12-29 | First sample: our own photos under `fenykepek/kumplisagok`, starting with an early year (proposed: 2004, 928 photos). Answers open question 6 | They focus on Boo and Maa, with many other people | Boo |
+| 18 | 2026-12-29 | No Google Photos baseline. Our own verified set is the yardstick. Answers open question 10 | No Takeout exists, and Boo does not like their results | Boo |
+| 19 | 2026-12-29 | Private files on the TD-Office machines: not yet. To be decided later and done very carefully. Until then only home runners | Company machines | Boo |
+| 20 | 2026-12-29 | The latest .NET version. Answers open question 12 | Boo | Boo |
+| 21 | 2026-12-29 | Hungarian is the target language; others are rare. Answers open question 13 | Boo | Boo |
+| 22 | 2026-12-29 | neolinux is meant to run all the time and its GPU may be used freely, but runners must cope with restarts, network loss and other programs using the GPU. Answers part of open question 11 | Boo | Boo |
+
+## Proposed (AI), to confirm while building
+
+Details in `architecture.md`. P3 of the first list (a first slice with search over all four types) was dropped after
+decision 4.
+
+| ID | Proposal | Replaces |
+|---|---|---|
+| P1 | One Postgres with pgvector for everything: catalog, queue, findings, facts, vectors, later text search | PiKoRe's SQLite + Postgres (D-001) |
+| P2 | No Kubernetes, Temporal or NATS; the queue is a table | Mosaic `02` and `04` |
+| P4 | A finding or fact can point at a region of a file (box, time range, text passage), not only the whole file | - |
+| P5 | Findings (model, belong to a run) and facts (human, belong to no run) are separate. Facts win, and survive the deletion of any run | - (Mosaic contract 6) |
+| P6 | Desktop app in Avalonia, talking only to the core's API | PiKoRe D-016 kept; answers the rest of open question 3 |
+| P7 | Three C# programs: server on lara, worker on any number of machines, desktop on the laptop. Runners announce what they can do and have a trust level (`home` or `guest`). Workers and desktop need no mounts and no database access | Answers open question 4 |
+| P8 | A tool is a folder with `tool.json` and its own environment (`uv` for Python), started by the worker and spoken to over standard input and output, one JSON object per line | PiKoRe's HTTP plugin protocol (D-002, D-021) |
+| P9 | Engines and services (Immich, Ollama) are reached through an adapter in the worker and count as tools | - |
+| P10 | The tool contract stays minimal and is fixed only after three real tools (two face tools and NSFW) | Framework first, in both old plans |
+| P11 | Scoring is findings against facts, done by the core; the compare view shows the numbers and the files behind them | - |
+| P12 | Facts are also written out as plain JSON lines files | - |
+| P13 | First face tools to compare: InsightFace `buffalo_l`, Immich as an engine, one other model family | - |
+| P14 | Images through libvips (NetVips, reads HEIC), video through ffmpeg, metadata through exiftool; Npgsql + Dapper + DbUp as in PiKoRe | PiKoRe's ImageSharp and MetadataExtractor |
+
+## Open questions
+
+1. **How does Mosaic relate to the Kumpli-Lab hub?** The hub already catalogs a small archive collection and has a blob
+   store, and its proposed Milestone 5 includes thumbnails and a gallery. Suggestion (AI): Mosaic stays its own app with
+   its own database and sends the hub only events and status; the hub's gallery idea then moves here. Decide this first,
+   otherwise the same thing gets built twice again.
+2. **Language.** C# core with Python for models (both old plans), or Python throughout? Answered by decision 15.
+3. **UI.** A web page (reachable by Boo and Maa on any device), or a desktop app (PiKoRe chose Avalonia)?
+   Answered by decision 11; technology proposed in P6.
+4. **Where it runs.** The archive is on lara, the GPU (RTX 2060 Mobile) is in neolinux. How do files reach the GPU?
+5. **What is "text"?** Which sources count: documents, notes, chat exports, diaries? Some are very private.
+   Answered by decision 14: all of it.
+6. **Which sample** of the archive to start with? Now: about 500 photos with many known faces.
+7. **Does Maa use it from the first version?** That affects the UI and how private items are handled.
+   Answered by decision 5: no.
+8. **Which experiment first?** Answered by decision 9: faces.
+9. **May a run ever use a cloud model,** when Boo chooses it for a sample? Or never? Answered by decision 12.
+10. **Is there a Google Photos Takeout** to use as a baseline for faces? Answered by decision 18: no.
+14. **May private files pass through the TD-Office machines** as guest runners, and for which samples? Still open
+    (decision 19).
+11. **Is neolinux on all the time,** and may Immich run on lara as a hidden engine? First half answered by
+    decision 22; Immich on lara is still open.
+12. **Which .NET version** (suggestion: the same as Kumpli-Lab)? Answered by decision 20.
+13. **Which languages** are in the archive (for speech and text tools)? Answered by decision 21.
