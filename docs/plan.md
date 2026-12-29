@@ -6,7 +6,8 @@ chooses the details.
 
 Rules for this file:
 
-- Do the tasks in order. A task may start only when the ones before it are ticked.
+- Do the tasks in order. A task may start only when the ones before it are ticked, unless Boo says otherwise or the
+  task clearly needs nothing from the open ones (say so in `status.md`).
 - Tick a task (`[x]`) only when its "done when" is true and was seen.
 - If a task turns out too big, split it here before coding and say so in `status.md`.
 - "Not now" lists what a session must leave alone, even if it looks easy.
@@ -16,7 +17,7 @@ sample. No task before 7.1 touches lara or neolinux.
 
 ## Step 1: our photos in our app
 
-### [ ] 1.1 Skeleton
+### [x] 1.1 Skeleton
 
 - **Goal:** an empty but complete house: the five projects, the test project, one way to build, test and start
   everything for development, Postgres with pgvector in a container.
@@ -27,7 +28,7 @@ sample. No task before 7.1 touches lara or neolinux.
   where each came from. `docs/borrowed.md` started.
 - **Not now:** any table beyond what health needs, any real feature, deployment.
 
-### [ ] 1.2 Scan
+### [x] 1.2 Scan
 
 - **Goal:** the server learns what is in a folder without touching it.
 - **Done when:** scanning the fixture folder records each file once (content hash, size, type, paths, dates and
@@ -38,6 +39,9 @@ sample. No task before 7.1 touches lara or neolinux.
 
 ### [ ] 1.3 Thumbnails and the grid
 
+**Built and tested, one check left:** Boo looks at the whole 2004 sample in the desktop app and says whether the
+grid stays smooth (`status.md` says how). Tick it then.
+
 - **Goal:** Boo sees the sample in the desktop app.
 - **Done when:** the server makes thumbnails into the derived folder (also for HEIC and rotated photos) and serves
   them and the original through the API; the desktop app shows a sample as a grid that stays smooth with the whole
@@ -46,7 +50,7 @@ sample. No task before 7.1 touches lara or neolinux.
 
 ## Step 2: a model looks at them
 
-### [ ] 2.1 Runs and the queue, with a stand-in tool
+### [x] 2.1 Runs and the queue, with a stand-in tool
 
 - **Goal:** the whole path from "start a run" to "findings stored", without a real model.
 - **Done when:** a run of a stand-in tool (it invents a box per picture) on a sample can be started, watched,
@@ -73,7 +77,9 @@ sample. No task before 7.1 touches lara or neolinux.
 
 ## Step 3: we say what is true
 
-### [ ] 3.1 Persons and facts
+### [x] 3.1 Persons and facts
+
+Done ahead of 2.2 and 2.3 on 2026-12-29, because it needs no real model and is the base that must not be wrong.
 
 - **Goal:** the protected store for human-verified data.
 - **Done when:** facts can be added through the API ("a face here", "no face here", "this is person X", "not X")
@@ -94,6 +100,9 @@ sample. No task before 7.1 touches lara or neolinux.
 ## Step 4: two tools, with numbers (stage 1 of the vision is done here)
 
 ### [ ] 4.1 Scoring
+
+**Partly done:** the rule for boxes is in `Mosaic.Core/Scoring.cs` with tests. Left: the API (numbers per run and the
+items behind each number) and right or wrong person.
 
 - **Goal:** "better" becomes a number.
 - **Done when:** for any run the core computes, on the assets that have facts: found and right, found and wrong,

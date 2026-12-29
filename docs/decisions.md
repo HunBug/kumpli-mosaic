@@ -30,6 +30,10 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 22 | 2026-12-29 | neolinux is meant to run all the time and its GPU may be used freely, but runners must cope with restarts, network loss and other programs using the GPU. Answers part of open question 11 | Boo | Boo |
 | 23 | 2026-12-29 | Immich may run as a hidden engine and serves as the baseline for faces. Answers the rest of open question 11 | Boo | Boo |
 | 24 | 2026-12-29 | lara is the central server and orchestrator; neolinux does the heavy lifting, so most engines and all model tools run there | Boo | Boo |
+| 25 | 2026-12-29 | Built as proposed and now in the code: P1, P2, P4, P5, P6, P7 (without trust rules yet), P8, P11 (boxes only), P12. They count as decided unless Boo objects | First implementation session | AI, for Boo to confirm |
+| 26 | 2026-12-29 | Metadata is read with MetadataExtractor in-process, not exiftool; pictures through the system's libvips, not the bundled one. Changes P14 | One process less; the bundled libvips cannot read phone HEIC | AI |
+| 27 | 2026-12-29 | Tools get photos upright, as JPEG, longest side 2048, and regions are fractions of the picture. In the draft tool contract | So a box means the same for every tool and every size, and HEIC needs no support in tools | AI, for Boo to confirm |
+| 28 | 2026-12-29 | Fact kinds so far: `face` and `person`, each with answer yes, no or withdrawn. A new kind is added on purpose in `Mosaic.Core/Facts.cs` | Start with what the first experiment needs | AI |
 
 ## Proposed (AI), to confirm while building
 
