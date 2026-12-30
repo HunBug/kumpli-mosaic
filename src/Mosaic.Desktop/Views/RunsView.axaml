@@ -17,14 +17,16 @@
                 <TextBlock Text="New run" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="#FFE0C080" FontSize="12"
                            IsVisible="{Binding Hint, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                <TextBlock Text="Tool" Opacity="0.7" FontSize="11" />
-                <ComboBox ItemsSource="{Binding Tools}" SelectedItem="{Binding SelectedTool}" HorizontalAlignment="Stretch">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="c:ToolInfo">
-                            <TextBlock><Run Text="{Binding Name}" /><Run Text="  " /><Run Text="{Binding Version}" Foreground="Gray" /></TextBlock>
+                <TextBlock Text="Tools (each ticked one gets its own run)" Opacity="0.7" FontSize="11" />
+                <ItemsControl ItemsSource="{Binding Tools}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ToolChoice">
+                            <CheckBox IsChecked="{Binding IsChecked}">
+                                <TextBlock><Run Text="{Binding Tool.Name}" /><Run Text="  " /><Run Text="{Binding Tool.Version}" Foreground="Gray" /></TextBlock>
+                            </CheckBox>
                         </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <TextBlock Text="Sample" Opacity="0.7" FontSize="11" />
                 <ComboBox ItemsSource="{Binding Samples}" SelectedItem="{Binding SelectedSample}" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
@@ -33,9 +35,9 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <TextBlock Text="Settings (JSON; {} for the tool's own choices)" Opacity="0.7" FontSize="11" />
+                <TextBlock Text="Settings (JSON; {} for the tools' own choices; the same go to every ticked tool)" TextWrapping="Wrap" Opacity="0.7" FontSize="11" />
                 <TextBox Text="{Binding SettingsText}" AcceptsReturn="True" MinHeight="60" FontFamily="monospace" />
-                <Button Content="Start the run" Command="{Binding StartCommand}" HorizontalAlignment="Stretch" />
+                <Button Content="Start" Command="{Binding StartCommand}" HorizontalAlignment="Stretch" />
 
                 <TextBlock Text="Runners" FontWeight="SemiBold" Margin="0,18,0,0" />
                 <ItemsControl ItemsSource="{Binding Runners}">

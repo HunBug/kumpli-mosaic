@@ -14,9 +14,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Samples = new SamplesViewModel(client, pictures);
         Runs = new RunsViewModel(client);
         Results = new ResultsViewModel(client, pictures);
+        Compare = new CompareViewModel(client, pictures);
         Places =
         [
-            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Verify", null), new("Compare", null),
+            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", null),
         ];
         Current = Samples;
     }
@@ -24,6 +25,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public SamplesViewModel Samples { get; }
     public RunsViewModel Runs { get; }
     public ResultsViewModel Results { get; }
+    public CompareViewModel Compare { get; }
 
     /// <summary>The places of the lab. Only the ones that exist can be opened.</summary>
     public IReadOnlyList<PlaceItem> Places { get; }

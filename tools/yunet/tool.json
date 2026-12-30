@@ -1,0 +1,10 @@
+{
+  "name": "yunet",
+  "version": "2023mar-sface2021dec-1",
+  "reads": ["photo"],
+  "finds": ["face"],
+  "gpuMemoryMb": 0,
+  "command": ["uv", "run", "--frozen", "--no-sync", "main.py"],
+  "startTimeoutSeconds": 120,
+  "itemTimeoutSeconds": 120
+}

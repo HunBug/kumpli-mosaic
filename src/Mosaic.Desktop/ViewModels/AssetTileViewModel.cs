@@ -26,7 +26,15 @@ public sealed partial class AssetTileViewModel(AssetDto asset, PictureCache pict
     [NotifyPropertyChangedFor(nameof(Badge))]
     public partial IReadOnlyList<BoxMark> Boxes { get; set; } = [];
 
-    public string? Badge => Boxes.Count == 0 ? null : Boxes.Count.ToString(CultureInfo.InvariantCulture);
+    /// <summary>What the corner of the tile says instead of the number of boxes, in places that have more to say.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Badge))]
+    public partial string? BadgeText { get; set; }
+
+    /// <summary>False in places where the number of boxes says nothing (Compare): then only <see cref="BadgeText"/> is shown.</summary>
+    public bool CountInBadge { get; init; } = true;
+
+    public string? Badge => BadgeText ?? (Boxes.Count == 0 || !CountInBadge ? null : Boxes.Count.ToString(CultureInfo.InvariantCulture));
 
     public string Caption => Asset.BestDate is { } date
         ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)

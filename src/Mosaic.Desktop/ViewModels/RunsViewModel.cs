@@ -31,6 +31,15 @@ public sealed record RunnerRow(RunnerDto Runner, DateTime Now)
     public string Tools => string.Join(", ", Runner.Tools.Select(tool => tool.Name));
 }
 
+/// <summary>A tool in the "new run" form, with its tick.</summary>
+public sealed partial class ToolChoice(ToolInfo tool) : ObservableObject
+{
+    public ToolInfo Tool { get; } = tool;
+
+    [ObservableProperty]
+    public partial bool IsChecked { get; set; }
+}
+
 /// <summary>The Runs place: start a tool on a sample, watch it, stop, resume, retry, delete. Also who the runners are.</summary>
 public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, IPlace
 {
@@ -38,16 +47,14 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
 
     public ObservableCollection<RunRow> Runs { get; } = [];
     public ObservableCollection<RunnerRow> Runners { get; } = [];
-    public ObservableCollection<ToolInfo> Tools { get; } = [];
+    /// <summary>Every tool a runner has offered. Each ticked one gets its own run when Start is pressed.</summary>
+    public ObservableCollection<ToolChoice> Tools { get; } = [];
     public ObservableCollection<SampleDto> Samples { get; } = [];
     public ObservableCollection<RunItemDto> Failures { get; } = [];
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StopCommand), nameof(ResumeCommand), nameof(RetryFailedCommand), nameof(DeleteCommand))]
     public partial RunRow? SelectedRun { get; set; }
-
-    [ObservableProperty]
-    public partial ToolInfo? SelectedTool { get; set; }
 
     [ObservableProperty]
     public partial SampleDto? SelectedSample { get; set; }
@@ -97,10 +104,13 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
             Replace(Runners, runners.Select(runner => new RunnerRow(runner with { LastSeenAt = Coarse(runner.LastSeenAt) }, now)));
 
             // The pickers keep what is picked when nothing changed, so typing a run's settings is not disturbed.
-            var tool = SelectedTool;
-            if (Replace(Tools, tools))
+            // The ticks stay as they are when nothing changed; a tool that is new comes unticked.
+            if (!Same(tools, [.. Tools.Select(choice => choice.Tool)]))
             {
-                SelectedTool = Tools.FirstOrDefault(t => t.Name == tool?.Name && t.Version == tool.Version) ?? Tools.FirstOrDefault();
+                var ticked = Tools.Where(choice => choice.IsChecked).Select(choice => (choice.Tool.Name, choice.Tool.Version)).ToHashSet();
+                Tools.Clear();
+                foreach (var tool in tools) Tools.Add(new ToolChoice(tool) { IsChecked = ticked.Contains((tool.Name, tool.Version)) });
+                if (!Tools.Any(choice => choice.IsChecked) && Tools.FirstOrDefault() is { } first) first.IsChecked = true;
             }
             var sample = SelectedSample?.Id;
             if (Replace(Samples, samples))
@@ -140,9 +150,10 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
     [RelayCommand]
     private async Task StartAsync()
     {
-        if (SelectedTool is not { } tool || SelectedSample is not { } sample)
+        var tools = Tools.Where(choice => choice.IsChecked).Select(choice => choice.Tool).ToList();
+        if (tools.Count == 0 || SelectedSample is not { } sample)
         {
-            Error = "Pick a tool and a sample first.";
+            Error = "Tick at least one tool and pick a sample first.";
             return;
         }
         JsonElement settings;
@@ -158,9 +169,21 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
         }
         await GuardAsync(async () =>
         {
-            var run = await client.CreateRunAsync(new CreateRunRequest(tool.Name, sample.Id, tool.Version, settings));
-            await RefreshAsync();
-            SelectedRun = Runs.FirstOrDefault(row => row.Run.Id == run.Id);
+            // One run per ticked tool, on the same sample, so they can be held against each other in Compare.
+            long? first = null;
+            try
+            {
+                foreach (var tool in tools)
+                {
+                    var run = await client.CreateRunAsync(new CreateRunRequest(tool.Name, sample.Id, tool.Version, settings));
+                    first ??= run.Id;
+                }
+            }
+            finally
+            {
+                await RefreshAsync();
+                SelectedRun = Runs.FirstOrDefault(row => row.Run.Id == first);
+            }
         });
     }
 

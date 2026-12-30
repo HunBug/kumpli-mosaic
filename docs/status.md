@@ -4,45 +4,50 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-29): **85 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-30): **93 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
 | 1.1 Skeleton, 1.2 Scan, 1.3 Thumbnails and grid | Done. Boo looked at the real 2004 sample: fine |
 | 2.1 Runs, queue, worker, stand-in tool | Done |
-| 2.2 InsightFace | Done on the CPU. Tried by hand on the test paintings; **not yet on our photos, not yet on a GPU** |
+| 2.2 InsightFace | Done on the CPU. Boo ran it on the 2004 sample (2026-12-30): "really good face detections". **Not yet on a GPU** |
 | 2.3 Runs and Results places | Done |
 | 3.1 Persons and facts | Done (ahead of order) |
 | 4.1 Scoring | Only the rule for boxes in `Mosaic.Core`, with tests |
+| 4.2 Second face tool | Done: YuNet + SFace (`tools/yunet`). **Not yet on our photos** |
+| 4.3 Compare | Partly: where two runs differ, without facts. No score table, no verifying from there yet |
 
 ## Next
 
-1. **Boo: the first real experiment.** Three terminals:
+1. **Boo: the first comparison.** Restart the server and the worker (they must run the new code), then:
 
    ```
    scripts/dev server
-   scripts/dev worker      # first time on a machine: cd tools/insightface && uv sync && uv run setup.py
+   scripts/dev worker      # first time on a machine, per tool: cd tools/<name> && uv sync && uv run setup.py
    scripts/dev desktop
    ```
 
-   In Runs: tool `insightface`, sample `2004`, settings `{}`, Start. On the laptop CPU expect about 2 seconds a
-   photo, so about half an hour for 928. Watch the boxes arrive in Results. Write here what you see: missed
-   faces, wrong boxes, speed.
-2. **Task 3.2**: the Verify place (the API for facts is there).
-3. Then 4.1 (the scoring API), 4.2 (a second face tool), 4.3 (Compare).
+   In Runs tick `yunet` only (InsightFace has run on `2004` already), sample `2004`, Start. About 10 minutes
+   on the laptop. Then open Compare: it picks the two runs itself. Write here what you see: who misses what,
+   which of the "only one found it" boxes are real faces.
+2. **Task 3.2**: the Verify place (the API for facts is there). Then the differences can be judged, not only seen.
+3. Then 4.1 (the scoring API) and the rest of 4.3.
 
 ## What exists
 
 - `Mosaic.Server`: `/health`, `/roots`, `/scans`, `/assets/{id}` (+ `/image?size=thumb|view|work`, `/original`,
-  `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`),
+  `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `compare/{other}`),
   `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Three migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
 - `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
-  retry, delete; the runners), Results (the sample's pictures with the run's boxes, also while it runs). Verify and
-  Compare are shown as "later".
+  retry, delete; several tools at once; the runners), Results (the sample's pictures with the run's boxes, also
+  while it runs), Compare (two runs, the pictures they differ in, each side's boxes in its own colour). Verify is
+  shown as "later".
 - `tools/insightface`: faces with box, score, five landmarks and a 512-number embedding.
+- `tools/yunet`: faces with box, score, five landmarks and a 128-number embedding. Another model family, CPU only.
 - `tools/standin`: invents boxes; can be told to fail, crash, hang or return a bad box. Used by the tests.
-- `Mosaic.Core`: media types, dates from file names, `Box` and overlap, fact kinds, the scoring rule.
+- `Mosaic.Core`: media types, dates from file names, `Box` and overlap, fact kinds, box matching (one rule for
+  scoring and comparing), the scoring rule.
 
 ## Facts about the surroundings
 
@@ -78,3 +83,4 @@ Code exists and is tested (2026-12-29): **85 tests, all pass** (`scripts/dev tes
 | 2026-12-29 | Restart. Vision, architecture, decisions 1-24, guidelines and plan written |
 | 2026-12-29 | Tasks 1.1, 1.2, 2.1, 3.1 done; 1.3 built; scoring rule in Core. 81 tests |
 | 2026-12-29 | 1.3 ticked by Boo. Tasks 2.2 (InsightFace, embeddings, GPU check) and 2.3 (Runs and Results places) done. 85 tests |
+| 2026-12-30 | Boo ran InsightFace on 2004: good. Task 4.2 (YuNet + SFace), several tools per Start, and the first part of 4.3 (Compare without facts). 93 tests |

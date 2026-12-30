@@ -37,6 +37,11 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 29 | 2026-12-29 | The desktop app asks the server again every 1 to 2 seconds while a place is open, instead of an event stream (SSE). SSE comes when asking again hurts | Much less to build and to go wrong; fast enough for one user | AI, for Boo to confirm |
 | 30 | 2026-12-29 | A guess is drawn dashed in amber, a verified box solid in green, on every screen | Vision V3: always see what is verified | AI, for Boo to confirm |
 | 31 | 2026-12-29 | Embeddings are kept in one pgvector column without a fixed length, with the model's name beside it. Indexes are added per model when search needs them | Each model has its own length; nothing searches yet | AI |
+| 32 | 2026-12-30 | The second face tool is YuNet + SFace from the OpenCV model zoo (`tools/yunet`). It looks at each photo in two sizes (640 and 1600) and merges the answers, because YuNet misses very large and very small faces at one size | Boo asked for a second good detector to see where two disagree. Another model family than InsightFace, free licences (MIT, Apache 2.0), tiny, fast on the CPU. Stronger candidates for a third: a YOLO face model, Immich | AI, for Boo to confirm |
+| 33 | 2026-12-30 | The second tool needed **no change to the tool contract** | Task 4.2 asks to write down what had to change: nothing | AI |
+| 34 | 2026-12-30 | Two runs are compared without facts: on the files both finished, boxes are paired by overlap (intersection over union, 0.4 or more is the same face, best pairs first, each box once). The same rule as scoring, in one place: `Mosaic.Core/BoxMatching.cs` | Boo: IoU is enough to catch the differences. One rule so "the same face" means the same in Compare and in the scores | Boo, AI |
+| 35 | 2026-12-30 | A run stays one tool on one sample. "Several detectors at once" is done in the desktop app: every ticked tool gets its own run on the same sample, with the same settings | Keeps the queue, the scores and deleting simple; the runs are compared as any two runs | AI, for Boo to confirm |
+| 36 | 2026-12-30 | In Compare everything is still dashed (all guesses): amber both found it, blue only the first run, pink only the second | Extends decision 30 | AI, for Boo to confirm |
 
 ## Proposed (AI), to confirm while building
 

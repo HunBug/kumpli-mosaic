@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:controls="using:Mosaic.Desktop.Controls"
+             x:Class="Mosaic.Desktop.Views.CompareView"
+             x:DataType="vm:CompareViewModel"
+             Focusable="True">
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Border Background="#883A1010" Padding="10,6" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="OK" Command="{Binding DismissErrorCommand}" Padding="10,2" />
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="10,10,10,6" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="First" VerticalAlignment="Center" Foreground="#FF29B6F6" />
+                <ComboBox ItemsSource="{Binding Runs}" SelectedItem="{Binding First}" MinWidth="260">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RunRow"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Content="⇄" Command="{Binding SwapCommand}" ToolTip.Tip="Swap the two" />
+                <TextBlock Text="Second" VerticalAlignment="Center" Foreground="#FFFF4FA3" />
+                <ComboBox ItemsSource="{Binding Runs}" SelectedItem="{Binding Second}" MinWidth="260">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RunRow"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox Content="Only files where they differ" IsChecked="{Binding OnlyDiffering}" />
+            </StackPanel>
+            <TextBlock Opacity="0.7" FontSize="11"
+                       Text="All dashed: guesses.   Amber: both found it.   Blue: only the first.   Pink: only the second.   Most disagreement first." />
+            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding FirstLine}" Opacity="0.8" FontSize="12" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding FirstLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Text="{Binding SecondLine}" Opacity="0.8" FontSize="12" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding SecondLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+
+        <ScrollViewer x:Name="GridScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:TileRow">
+                        <ItemsControl ItemsSource="{Binding Tiles}" Height="168">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AssetTileViewModel">
+                                    <Button Command="{Binding OpenCommand}" Width="164" Height="164" Margin="2" Padding="0"
+                                            ToolTip.Tip="{Binding Tooltip}" Background="#20FFFFFF" CornerRadius="3">
+                                        <Panel>
+                                            <controls:BoxImage Source="{Binding Thumb^}" Boxes="{Binding Boxes}" Fill="True" />
+                                            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="11" Margin="6"
+                                                       Foreground="#FFE0A0A0" VerticalAlignment="Center" TextAlignment="Center" />
+                                            <Border VerticalAlignment="Top" HorizontalAlignment="Right" Background="#E0FFFFFF"
+                                                    Padding="6,1" CornerRadius="0,3,0,3"
+                                                    IsVisible="{Binding Badge, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="Black" FontWeight="SemiBold" />
+                                            </Border>
+                                        </Panel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" Grid.RowSpan="2" Background="#F0101010" IsVisible="{Binding IsViewing}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="10">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                        <Button Content="◀" Command="{Binding StepCommand}" CommandParameter="previous" />
+                        <Button Content="▶" Command="{Binding StepCommand}" CommandParameter="next" />
+                        <Button Content="Close (Esc)" Command="{Binding CloseViewerCommand}" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding ViewedTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <controls:BoxImage Source="{Binding ViewedPicture^}" Boxes="{Binding Viewed.Boxes}" Margin="10"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

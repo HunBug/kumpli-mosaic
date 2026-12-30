@@ -7,7 +7,10 @@ namespace Mosaic.TestKit;
 /// <summary>One real Postgres with pgvector in a throwaway container, shared by the tests of an assembly.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("pgvector/pgvector:pg18").Build();
+    // Every test has its own database and so its own pool of connections; with many tests at once the
+    // usual limit of 100 is not enough.
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("pgvector/pgvector:pg18")
+        .WithCommand("-c", "max_connections=500").Build();
     private int _counter;
 
     public async ValueTask InitializeAsync() => await _container.StartAsync();

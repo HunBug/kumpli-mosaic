@@ -77,7 +77,7 @@ public class RunsAndResultsTests(PostgresFixture postgres)
         await WorkAsync(api, 0);
         await runs.RefreshAsync();
         Assert.Null(runs.Hint);
-        Assert.Equal(("facefinder", "faces"), (runs.SelectedTool!.Name, runs.SelectedSample!.Name));
+        Assert.Equal(("facefinder", true, "faces"), (runs.Tools.Single().Tool.Name, runs.Tools.Single().IsChecked, runs.SelectedSample!.Name));
         Assert.Equal("waiting for work", runs.Runners.Single().Doing);
 
         runs.SettingsText = "not json";

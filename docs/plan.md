@@ -115,7 +115,11 @@ items behind each number) and right or wrong person.
   items behind each number.
 - **Not now:** charts, tuning thresholds automatically.
 
-### [ ] 4.2 A second face tool
+### [x] 4.2 A second face tool
+
+YuNet + SFace (OpenCV), `tools/yunet`, done 2026-12-30 ahead of order because Boo asked for it. Tried by hand with
+InsightFace on the three test paintings: 20 faces found by both, 1 only by YuNet, boxes overlap 0.82 on average.
+YuNet took 0.4 seconds a picture on the laptop CPU, InsightFace 3.
 
 - **Goal:** something to compare with.
 - **Done when:** a face tool from another model family runs as a tool and stores findings in the same form; what
@@ -123,6 +127,11 @@ items behind each number) and right or wrong person.
 - **Not now:** Immich (task 5.3).
 
 ### [ ] 4.3 The Compare place
+
+**Partly done (2026-12-30), ahead of order:** two runs are compared box by box without facts (`/runs/{a}/compare/{b}`),
+the place shows the pictures they differ in (most disagreement first), each side's boxes in its own colour, the
+overlap of the boxes both found, and time per photo. Several tools can be started at once in Runs. Left: the
+score table (needs 4.1), GPU memory, verifying from here (needs 3.2), differences in names.
 
 - **Goal:** Boo chooses between two tools because of what he sees.
 - **Done when:** two runs on the same sample are shown side by side on the same photo; the score table of both is
@@ -139,7 +148,8 @@ items behind each number) and right or wrong person.
 
 ### [ ] 5.2 Promote and "who is this?"
 
-- **Done when:** a run can be marked as the one the views use for faces; for an unverified face the app suggests the
+- **Done when:** a run can be marked as the one the views use for faces; the tools to run by default for a kind
+  (Boo: "default face detectors") can be set, and Runs ticks them; for an unverified face the app suggests the
   nearest verified persons; facts always win over the promoted run in every view; deleting an experiment removes its
   findings and derived files and no fact.
 

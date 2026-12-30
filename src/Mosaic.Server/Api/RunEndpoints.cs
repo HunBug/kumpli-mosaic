@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dapper;
 using Mosaic.Contracts;
+using Mosaic.Core;
 using Mosaic.Server.Runs;
 using Npgsql;
 
@@ -189,6 +190,57 @@ public static class RunEndpoints
                 """, new { id, assetId }, cancellationToken: ct));
             return rows.Select(f => new StoredFindingDto(f.Id, f.RunId, f.AssetId, f.Kind,
                 f.Region is null ? null : JsonSerializer.Deserialize<RegionDto>(f.Region, Json), f.Score, JsonDocument.Parse(f.Data).RootElement, f.EmbeddingModel));
+        });
+
+        // Where two runs agree and where they do not, on the files both have finished.
+        app.MapGet("/runs/{first:long}/compare/{second:long}", async (long first, long second, string? kind, double? minOverlap, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var bar = minOverlap ?? BoxMatching.DefaultOverlap;
+            if (!(bar > 0 && bar <= 1)) return Endpoints.Problem(400, "The overlap that counts as the same must be above 0 and at most 1.");
+            if (first == second) return Endpoints.Problem(400, "Pick two different runs.");
+            var what = string.IsNullOrWhiteSpace(kind) ? "face" : kind.Trim();
+
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var runs = (await conn.QueryAsync<RunRow>(new CommandDefinition(
+                RunSelect + " where r.id in (@first, @second)", new { first, second }, cancellationToken: ct))).ToDictionary(r => r.Id);
+            if (runs.Count != 2) return Endpoints.Problem(404, "No such run.");
+
+            var assets = await conn.QueryAsync<AssetDto>(new CommandDefinition($"""
+                select {Endpoints.AssetColumns}
+                  from run_item x join run_item y on y.asset_id = x.asset_id
+                  join asset a on a.id = x.asset_id {Endpoints.BestDateJoin}
+                 where x.run_id = @first and y.run_id = @second and x.state = 'done' and y.state = 'done'
+                 order by a.id
+                """, new { first, second }, cancellationToken: ct));
+            var findings = (await conn.QueryAsync<(long RunId, long AssetId, string Region, double? Score)>(new CommandDefinition("""
+                select run_id, asset_id, region::text, score::float8 from finding
+                 where run_id in (@first, @second) and kind = @what and region ? 'box'
+                 order by id
+                """, new { first, second, what }, cancellationToken: ct)))
+                .Select(f => (f.RunId, f.AssetId, f.Score, Region: JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!))
+                .Where(f => Box.FromArray(f.Region.Box) is not null)
+                .ToLookup(f => (f.RunId, f.AssetId));
+
+            var compared = new List<ComparedAssetDto>();
+            var overlaps = new List<double>();
+            foreach (var asset in assets)
+            {
+                var a = findings[(first, asset.Id)].ToList();
+                var b = findings[(second, asset.Id)].ToList();
+                var match = BoxMatching.Match(
+                    [.. a.Select(f => Box.FromArray(f.Region.Box)!.Value)], [.. b.Select(f => Box.FromArray(f.Region.Box)!.Value)], bar);
+                overlaps.AddRange(match.Pairs.Select(pair => pair.Overlap));
+                compared.Add(new ComparedAssetDto(asset, match.Pairs.Count, match.OnlyFirst.Count, match.OnlySecond.Count,
+                [
+                    .. match.Pairs.Select(pair => new ComparedBoxDto(ComparedSide.Both, a[pair.First].Region, a[pair.First].Score,
+                        b[pair.Second].Score, Math.Round(pair.Overlap, 4), b[pair.Second].Region)),
+                    .. match.OnlyFirst.Select(i => new ComparedBoxDto(ComparedSide.First, a[i].Region, ScoreFirst: a[i].Score)),
+                    .. match.OnlySecond.Select(i => new ComparedBoxDto(ComparedSide.Second, b[i].Region, ScoreSecond: b[i].Score)),
+                ]));
+            }
+            return Results.Ok(new RunComparisonDto(runs[first].ToDto(), runs[second].ToDto(), what, bar, compared.Count,
+                compared.Count(c => c.OnlyFirst + c.OnlySecond > 0), compared.Sum(c => c.Both), compared.Sum(c => c.OnlyFirst),
+                compared.Sum(c => c.OnlySecond), overlaps.Count == 0 ? null : Math.Round(overlaps.Average(), 4), compared));
         });
 
         // ---- the queue, for workers ----

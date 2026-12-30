@@ -85,6 +85,9 @@ public sealed class MosaicClient(HttpClient http, string serverName)
     public Task<List<StoredFindingDto>> FindingsAsync(long runId, CancellationToken ct = default) =>
         GetAsync<List<StoredFindingDto>>($"runs/{runId}/findings", ct);
 
+    public Task<RunComparisonDto> CompareAsync(long first, long second, CancellationToken ct = default) =>
+        GetAsync<RunComparisonDto>($"runs/{first}/compare/{second}", ct);
+
     private async Task<T> GetAsync<T>(string url, CancellationToken ct, bool acceptAnyStatus = false)
     {
         var response = await SendAsync(() => http.GetAsync(url, ct));

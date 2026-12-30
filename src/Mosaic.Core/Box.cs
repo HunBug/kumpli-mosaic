@@ -29,7 +29,8 @@ public readonly record struct Box(double X, double Y, double Width, double Heigh
         // Boxes that only touch share nothing; rounding must not turn that into a sliver.
         if (width <= Slack || height <= Slack) return 0;
         var shared = width * height;
-        return shared / (Area + other.Area - shared);
+        // Rounding can lift the same box against itself a hair above 1.
+        return Math.Min(1, shared / (Area + other.Area - shared));
     }
 
     public static Box? FromArray(IReadOnlyList<double>? values) =>
