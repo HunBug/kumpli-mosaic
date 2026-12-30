@@ -37,7 +37,8 @@ public class VerifyTests(PostgresFixture postgres)
     }
 
     /// <summary>A finished run that found two faces in each of the three pictures, with six different scores.</summary>
-    private static async Task RunAsync(HttpClient api)
+    /// <param name="tiny">Also a very small box in each picture, as in a crowd.</param>
+    private static async Task RunAsync(HttpClient api, bool tiny = false)
     {
         await api.PostAsJsonAsync("/samples", new CreateSampleRequest("faces", "fixtures", "faces"));
         await api.PostAsJsonAsync("/runners/hello", new RunnerHelloRequest("the-desk", [new ToolInfo("facefinder", "1", ["photo"], ["face"])]));
@@ -47,11 +48,13 @@ public class VerifyTests(PostgresFixture postgres)
         var n = 0;
         foreach (var item in items!.OrderBy(item => item.AssetId))
         {
-            await api.PostAsJsonAsync("/work/result", new WorkResult("the-desk", item.RunId, item.AssetId, true,
+            List<FindingDto> found =
             [
                 new FindingDto("face", new RegionDto([0.35, 0.14, 0.25, 0.21]), 0.90 + n * 0.01),
                 new FindingDto("face", new RegionDto([0.62, 0.55, 0.2, 0.2]), 0.50 + n * 0.01),
-            ]));
+            ];
+            if (tiny) found.Add(new FindingDto("face", new RegionDto([0.05, 0.05, 0.03, 0.03]), 0.70));
+            await api.PostAsJsonAsync("/work/result", new WorkResult("the-desk", item.RunId, item.AssetId, true, found));
             n++;
         }
     }
@@ -81,7 +84,7 @@ public class VerifyTests(PostgresFixture postgres)
         Assert.Equal([0.50, 0.51, 0.52, 0.90, 0.91, 0.92], tiles.Select(tile => Math.Round(tile.Score!.Value, 2)));
         Assert.All(tiles, tile => Assert.True(tile.IsGuess));
         Assert.Same(tiles[0], verify.Current);
-        Assert.Equal("0 of 6 judged: 0 faces, 0 not faces.   0 named.   0 drawn by hand.", verify.Summary);
+        Assert.Equal("0 of 6 faces judged: 0 faces, 0 not faces, 0 ignored.   0 named.   0 drawn by hand.", verify.Summary);
         Assert.Equal(2, verify.CurrentBoxes.Count);                      // both faces of that photo
         Assert.Single(verify.CurrentBoxes, box => box.Current);
 
@@ -95,7 +98,7 @@ public class VerifyTests(PostgresFixture postgres)
         var no = (await FactsAsync(api, tiles[0].Asset.Id)).Single();
         Assert.Equal(("face", "no", "boo"), (no.Kind, no.Answer, no.CreatedBy));
         Assert.Equal("facefinder", no.Source.GetProperty("tool").GetString());   // where the box came from is kept
-        Assert.Equal("2 of 6 judged: 1 faces, 1 not faces.   0 named.   0 drawn by hand.", verify.Summary);
+        Assert.Equal("2 of 6 faces judged: 1 faces, 1 not faces, 0 ignored.   0 named.   0 drawn by hand.", verify.Summary);
         // Judging never moves the tiles: all six are still where they were.
         Assert.Equal(tiles, verify.Rows.SelectMany(row => row.Tiles));
 
@@ -163,13 +166,107 @@ public class VerifyTests(PostgresFixture postgres)
         var again = verify.Rows.SelectMany(row => row.Tiles).ToList();
         Assert.Equal(2, again.Count);
         Assert.All(again, tile => Assert.True(tile.IsGuess));
-        Assert.Equal("5 of 7 judged: 3 faces, 2 not faces.   2 named.   1 drawn by hand.", verify.Summary);
-        verify.OnlyUnjudged = false;
+        Assert.Equal("5 of 7 faces judged: 3 faces, 2 not faces, 0 ignored.   2 named.   1 drawn by hand.", verify.Summary);
+        verify.ShowIndex = 2;
         var all = verify.Rows.SelectMany(row => row.Tiles).ToList();
         Assert.Equal(7, all.Count);
         Assert.Null(all[^1].FindingId);                                  // what was drawn by hand comes last
         Assert.Equal(["Lisa", "Lisa"], all.Where(tile => tile.Person is not null).Select(tile => tile.Caption));
         window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Crowds_and_bad_boxes_ignore_the_rest_of_a_photo_small_faces_left_out_a_box_corrected()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync();
+        var api = app.CreateClient();
+        await RunAsync(api, tiny: true);
+        var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Verify"));
+        var verify = main.Verify;
+        await UntilAsync(() => verify.Rows.Count > 0, "the faces");
+        Assert.Equal(9, verify.Rows.SelectMany(row => row.Tiles).Count());
+
+        // ---- Small faces are left out of the list, and of the photo beside it ----
+        verify.SizeIndex = 2;   // 4 % of the photo and larger
+        Assert.Equal(6, verify.Rows.SelectMany(row => row.Tiles).Count());
+        Assert.Equal("0 of 6 faces judged: 0 faces, 0 not faces, 0 ignored.   0 named.   0 drawn by hand.   3 left out.", verify.Summary);
+        Assert.Equal(2, verify.CurrentBoxes.Count);
+
+        // ---- Photo by photo: the faces of one photo follow each other, left to right ----
+        verify.OrderIndex = 1;
+        var tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal([0, 0, 1, 1, 2, 2], tiles.Select(tile => tiles.Select(t => t.Asset.Id).Distinct().ToList().IndexOf(tile.Asset.Id)));
+        Assert.True(tiles[0].Region.Box![0] < tiles[1].Region.Box![0]);
+        tiles[0].SelectCommand.Execute(null);
+
+        // ---- I: ignore. It is a fact like the others, and U takes it back. ----
+        window.KeyPressQwerty(PhysicalKey.I, RawInputModifiers.None);
+        await UntilAsync(() => tiles[0].IsIgnored, "the ignore");
+        Assert.Equal(("ignored", "ignore"), (tiles[0].Caption, (await FactsAsync(api, tiles[0].Asset.Id)).Single().Answer));
+        Assert.Same(tiles[1], verify.Current);
+        window.KeyPressQwerty(PhysicalKey.U, RawInputModifiers.None);
+        await UntilAsync(() => tiles[0].IsGuess, "the undo of the ignore");
+
+        // ---- Shift+N: none of the rest in this photo is a face. One key, one undo. ----
+        window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.Shift);
+        await UntilAsync(() => tiles[0].IsNotFace && tiles[1].IsNotFace, "the rest of the photo rejected");
+        Assert.Same(tiles[2], verify.Current);                             // on to the next photo
+        Assert.All(tiles.Skip(2), tile => Assert.True(tile.IsGuess));      // only that photo
+        Assert.Equal(2, (await FactsAsync(api, tiles[0].Asset.Id)).Count);   // the small one was not in the list: not judged
+        window.KeyPressQwerty(PhysicalKey.U, RawInputModifiers.None);
+        await UntilAsync(() => tiles[0].IsGuess && tiles[1].IsGuess, "the undo of both");
+        Assert.Empty(await FactsAsync(api, tiles[0].Asset.Id));
+
+        // ---- Shift+I after judging the one that matters: the rest of the crowd is ignored ----
+        await verify.ConfirmCommand.ExecuteAsync(null);                    // tiles[0]: a face
+        window.KeyPressQwerty(PhysicalKey.I, RawInputModifiers.Shift);     // the rest of that photo (tiles[1])
+        await UntilAsync(() => tiles[1].IsIgnored, "the rest of the photo ignored");
+        Assert.True(tiles[0].IsFace);                                      // what was judged is not touched
+        Assert.Same(tiles[2], verify.Current);
+        var score = (await api.GetFromJsonAsync<RunScoreDto>($"/runs/{verify.SelectedRun!.Run.Id}/score"))!;
+        Assert.Equal((1, 0, 0, 1), (score.Right, score.Wrong, score.Missed, score.Ignored));
+
+        // ---- A click on a box of the photo makes that face the one in question ----
+        Assert.Equal(2, verify.CurrentBoxes.Count);
+        verify.PickedCommand.Execute(verify.CurrentBoxes.Single(box => !box.Current));
+        Assert.Same(tiles[3], verify.Current);
+        Assert.Same(verify.CurrentBoxes[1], verify.CurrentBoxes.Single(box => box.Current));
+        verify.ShowOthers = false;
+        Assert.Single(verify.CurrentBoxes);                                // only the one in question
+        verify.ShowOthers = true;
+
+        // ---- The tool's box is not good: draw the right one over it. That answers the guess; the drawn box is the truth. ----
+        tiles[2].SelectCommand.Execute(null);
+        await verify.DrawnCommand.ExecuteAsync(new BoxMark(0.37, 0.16, 0.25, 0.21));
+        Assert.True(tiles[2].IsFace);
+        Assert.Equal(6, verify.Rows.SelectMany(row => row.Tiles).Count()); // no new tile: it is the same face
+        Assert.Equal(0.37, verify.CurrentBoxes.Single(box => box.Current).X);
+        Assert.Equal(0.37, (await FactsAsync(api, tiles[2].Asset.Id)).Single().Region!.Box![0]);
+        await UntilAsync(() => verify.CurrentPicture!.IsCompleted && tiles.All(tile => tile.Crop.IsCompleted), "the pictures");
+        Screenshot(window, "verify-crowd");
+
+        // ---- Judged apart from to do ----
+        verify.ShowIndex = 1;
+        Assert.Equal([tiles[0], tiles[1], tiles[2]], verify.Rows.SelectMany(row => row.Tiles));
+        verify.ShowIndex = 0;
+        Assert.Equal([tiles[2], tiles[3], tiles[4], tiles[5]], verify.Rows.SelectMany(row => row.Tiles));   // the current one stays in sight
+        window.Close();
+    }
+
+    [Fact]
+    public void A_click_on_the_photo_means_the_smallest_box_under_it()
+    {
+        var picture = new Rect(0, 0, 100, 100);
+        BoxMark large = new(0.1, 0.1, 0.6, 0.6), small = new(0.2, 0.2, 0.1, 0.1);
+        Assert.Same(small, PictureFit.Picked([large, small], new Point(25, 25), picture));
+        Assert.Same(large, PictureFit.Picked([large, small], new Point(60, 60), picture));
+        Assert.Null(PictureFit.Picked([large, small], new Point(90, 90), picture));
     }
 
     [Fact]

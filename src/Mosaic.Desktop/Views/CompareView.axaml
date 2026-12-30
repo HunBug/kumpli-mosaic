@@ -28,10 +28,12 @@
                         <DataTemplate x:DataType="vm:RunRow"><TextBlock Text="{Binding Title}" /></DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <CheckBox Content="Only files where they differ" IsChecked="{Binding OnlyDiffering}" />
+                <ComboBox ItemsSource="{Binding ShowOptions}" SelectedIndex="{Binding ShowIndex}" MinWidth="150" />
+                <Button Content="Judge the differences (J)" Command="{Binding JudgeCommand}"
+                        ToolTip.Tip="Opens Verify on what these two runs disagree on: say which one is right, face by face." />
             </StackPanel>
             <TextBlock Opacity="0.7" FontSize="11"
-                       Text="All dashed: guesses.   Amber: both found it.   Blue: only the first.   Pink: only the second.   Most disagreement first." />
+                       Text="Dashed: guesses (amber both found it, blue only the first, pink only the second).   Solid: judged by a person (green a face, red not a face, grey ignored).   ✓: every difference of the file is judged.   Most still to decide first." />
             <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
             <TextBlock Text="{Binding FirstLine}" Opacity="0.8" FontSize="12" TextTrimming="CharacterEllipsis"
                        IsVisible="{Binding FirstLine, Converter={x:Static ObjectConverters.IsNotNull}}" />
@@ -79,6 +81,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
                         <Button Content="◀" Command="{Binding StepCommand}" CommandParameter="previous" />
                         <Button Content="▶" Command="{Binding StepCommand}" CommandParameter="next" />
+                        <Button Content="Judge this photo (J)" Command="{Binding JudgeCommand}" />
                         <Button Content="Close (Esc)" Command="{Binding CloseViewerCommand}" />
                     </StackPanel>
                     <TextBlock Text="{Binding ViewedTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />

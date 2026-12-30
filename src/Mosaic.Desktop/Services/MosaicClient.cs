@@ -95,6 +95,10 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
 
     public Task<RunReviewDto> ReviewAsync(long runId, CancellationToken ct = default) => GetAsync<RunReviewDto>($"runs/{runId}/review", ct);
 
+    /// <summary>What either of two runs found, each place with what a person said about it.</summary>
+    public Task<RunReviewDto> ReviewPairAsync(long first, long second, CancellationToken ct = default) =>
+        GetAsync<RunReviewDto>($"runs/{first}/compare/{second}/review", ct);
+
     public async Task<byte[]> CropAsync(long assetId, IReadOnlyList<double> box, CancellationToken ct = default)
     {
         var numbers = string.Join(',', box.Select(value => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));

@@ -23,6 +23,7 @@ public partial class CompareView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         if (DataContext is CompareViewModel viewModel) viewModel.PropertyChanged += OnViewModelChanged;
+        Focus();   // so that J works without a click first
     }
 
     protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
@@ -33,7 +34,12 @@ public partial class CompareView : UserControl
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (DataContext is CompareViewModel { IsViewing: true } viewModel)
+        if (e.Key == Key.J && e.Source is not TextBox && DataContext is CompareViewModel judging)
+        {
+            judging.JudgeCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (DataContext is CompareViewModel { IsViewing: true } viewModel)
         {
             switch (e.Key)
             {

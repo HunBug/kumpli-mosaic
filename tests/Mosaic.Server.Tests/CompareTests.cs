@@ -99,4 +99,56 @@ public class CompareTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/runs/{one.Id}/compare/{two.Id}?minOverlap=0")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/runs/{one.Id}/compare/999999")).StatusCode);
     }
+
+    [Fact]
+    public async Task The_differences_of_two_runs_are_judged_and_an_ignored_place_counts_for_nothing()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync("faces");
+        var client = app.CreateClient();
+        var sample = await (await client.PostAsJsonAsync("/samples", new CreateSampleRequest("faces", "fixtures", "faces"))).Content.ReadFromJsonAsync<SampleDto>();
+        var one = await RunAsync(client, app, sample!.Id, "one", name => name switch
+        {
+            "mona-lisa.jpg" => [Left, Right], "night-watch.jpg" => [Left], _ => [],
+        });
+        var two = await RunAsync(client, app, sample.Id, "two", name => name switch
+        {
+            "mona-lisa.jpg" => [LeftDrawnLarger], "night-watch.jpg" => [Left], _ => [Below],
+        });
+
+        // Every place either run found, once, with who found it.
+        var review = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{one.Id}/compare/{two.Id}/review"))!;
+        Assert.Equal(("one", "two"), (review.Run.Tool, review.Second!.Tool));
+        Assert.Equal([ComparedSide.Both, ComparedSide.Both, ComparedSide.First, ComparedSide.Second], review.Items.Select(i => i.Side).Order());
+        Assert.All(review.Items, item => Assert.Null(item.Judgement));
+        var right = review.Items.Single(i => i.Side == ComparedSide.First);
+        var below = review.Items.Single(i => i.Side == ComparedSide.Second);
+        Assert.Equal(Right, right.Region.Box);
+        Assert.Equal(Below, below.Region.Box);
+        var open = (await client.GetFromJsonAsync<RunComparisonDto>($"/runs/{one.Id}/compare/{two.Id}"))!;
+        Assert.Equal(2, open.Assets.Sum(a => a.Open));
+
+        // A person: what only "two" has is not a face; what only "one" has should not count (say, too small).
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/facts",
+            new CreateFactRequest(right.Asset.Id, "face", "maybe", FromFinding: right.FindingId, By: "boo"))).StatusCode);
+        Assert.True((await client.PostAsJsonAsync("/facts", new CreateFactRequest(right.Asset.Id, "face", "ignore", FromFinding: right.FindingId, By: "boo"))).IsSuccessStatusCode);
+        Assert.True((await client.PostAsJsonAsync("/facts", new CreateFactRequest(below.Asset.Id, "face", "no", FromFinding: below.FindingId, By: "boo"))).IsSuccessStatusCode);
+
+        var judged = (await client.GetFromJsonAsync<RunComparisonDto>($"/runs/{one.Id}/compare/{two.Id}"))!;
+        Assert.Equal(0, judged.Assets.Sum(a => a.Open));
+        Assert.Equal((2, 1, 1), (judged.Both, judged.OnlyFirst, judged.OnlySecond));   // judging changes nothing in who found what
+        Assert.Equal([null, null, "ignore", "no"], judged.Assets.SelectMany(a => a.Boxes).Select(b => b.Answer).Order());
+        var again = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{one.Id}/compare/{two.Id}/review"))!;
+        Assert.Equal("ignore", again.Items.Single(i => i.Side == ComparedSide.First).Judgement!.Answer);
+        Assert.Equal("no", again.Items.Single(i => i.Side == ComparedSide.Second).Judgement!.Answer);
+
+        // The numbers: "one" is neither rewarded nor punished for the ignored place; "two" was wrong once.
+        var scoreOne = (await client.GetFromJsonAsync<RunScoreDto>($"/runs/{one.Id}/score"))!;
+        Assert.Equal((0, 0, 0, 1, 2, null), (scoreOne.Right, scoreOne.Wrong, scoreOne.Missed, scoreOne.Ignored, scoreOne.NotJudged, scoreOne.Precision));
+        var scoreTwo = (await client.GetFromJsonAsync<RunScoreDto>($"/runs/{two.Id}/score"))!;
+        Assert.Equal((0, 1, 0, 0, 2), (scoreTwo.Right, scoreTwo.Wrong, scoreTwo.Missed, scoreTwo.Ignored, scoreTwo.NotJudged));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/runs/{one.Id}/compare/{one.Id}/review")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/runs/{one.Id}/compare/999999/review")).StatusCode);
+    }
 }

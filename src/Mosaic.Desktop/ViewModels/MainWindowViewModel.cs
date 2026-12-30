@@ -21,6 +21,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
             new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", Verify),
         ];
         Current = Samples;
+        // "Which of the two is right?" is answered in Verify, on exactly the differences Compare shows.
+        Compare.JudgeRequested = (first, second, assetId) =>
+        {
+            Verify.OpenPair(first, second, assetId);
+            OpenCommand.Execute(Places.Single(place => ReferenceEquals(place.ViewModel, Verify)));
+        };
     }
 
     public SamplesViewModel Samples { get; }

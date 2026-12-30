@@ -51,8 +51,8 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
     public async Task<FactDto> AddAsync(CreateFactRequest request, CancellationToken ct)
     {
         if (!FactKind.All.Contains(request.Kind)) throw new FactRefusedException(400, "Unknown kind of fact.");
-        if (request.Answer is not (FactAnswer.Yes or FactAnswer.No or FactAnswer.Withdrawn))
-            throw new FactRefusedException(400, "The answer must be yes, no or withdrawn.");
+        if (request.Answer is not (FactAnswer.Yes or FactAnswer.No or FactAnswer.Ignore or FactAnswer.Withdrawn))
+            throw new FactRefusedException(400, "The answer must be yes, no, ignore or withdrawn.");
         if (request.Answer == FactAnswer.Withdrawn && request.Replaces is null)
             throw new FactRefusedException(400, "An undo must name the fact it takes back.");
 

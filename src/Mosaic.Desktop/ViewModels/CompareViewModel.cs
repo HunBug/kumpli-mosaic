@@ -4,14 +4,15 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mosaic.Contracts;
+using Mosaic.Core;
 using Mosaic.Desktop.Controls;
 using Mosaic.Desktop.Services;
 
 namespace Mosaic.Desktop.ViewModels;
 
 /// <summary>
-/// The Compare place: two runs on the same pictures, and where they disagree. It needs no facts: it does not
-/// say which run is right, it says where to look.
+/// The Compare place: two runs on the same pictures, and where they disagree. It says where to look; which
+/// run is right is said in the Verify place, which this place opens on exactly these differences.
 /// </summary>
 public sealed partial class CompareViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
 {
@@ -45,8 +46,20 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
     [ObservableProperty]
     public partial string? SecondLine { get; set; }
 
+    public IReadOnlyList<string> ShowOptions { get; } = ["Open differences", "All differences", "All files"];
+
+    /// <summary>0: files with a difference nobody has judged yet. 1: every file where the two differ. 2: every file.</summary>
     [ObservableProperty]
-    public partial bool OnlyDiffering { get; set; } = true;
+    public partial int ShowIndex { get; set; }
+
+    /// <summary>Set by the window: opens the Verify place on the differences of these two runs, at this photo.</summary>
+    public Action<long, long, long?>? JudgeRequested { get; set; }
+
+    [RelayCommand]
+    private void Judge()
+    {
+        if (First is { } a && Second is { } b && a.Run.Id != b.Run.Id) JudgeRequested?.Invoke(a.Run.Id, b.Run.Id, Viewed?.Asset.Id);
+    }
 
     [ObservableProperty]
     public partial string? Error { get; set; }
@@ -76,7 +89,7 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
         if (!_picking) _ = RefreshAsync();
     }
 
-    partial void OnOnlyDifferingChanged(bool value) => Show();
+    partial void OnShowIndexChanged(int value) => Show();
 
     public void Enter()
     {
@@ -146,14 +159,15 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
             var known = _all.ToDictionary(tile => tile.Asset.Id);
             var (firstName, secondName) = (Name(result.First), Name(result.Second));
             // The pictures with the most disagreement first.
-            _all = [.. result.Assets.OrderByDescending(asset => asset.OnlyFirst + asset.OnlySecond).ThenBy(asset => asset.Asset.Id)
+            _all = [.. result.Assets.OrderByDescending(asset => asset.Open).ThenByDescending(asset => asset.OnlyFirst + asset.OnlySecond).ThenBy(asset => asset.Asset.Id)
                 .Select(asset =>
                 {
                     var tile = known.GetValueOrDefault(asset.Asset.Id) ?? new AssetTileViewModel(asset.Asset, pictures, opened => Viewed = opened) { CountInBadge = false };
                     var boxes = asset.Boxes.Where(box => box.Region.Box is { Count: 4 }).Select(box => Mark(box, firstName, secondName)).ToList();
                     if (!boxes.SequenceEqual(tile.Boxes)) tile.Boxes = boxes;
                     tile.BadgeText = asset.OnlyFirst + asset.OnlySecond == 0 ? null
-                        : string.Join("  ", new[] { asset.OnlyFirst > 0 ? $"1st +{asset.OnlyFirst}" : null, asset.OnlySecond > 0 ? $"2nd +{asset.OnlySecond}" : null }.Where(part => part is not null));
+                        : string.Join("  ", new[] { asset.OnlyFirst > 0 ? $"1st +{asset.OnlyFirst}" : null, asset.OnlySecond > 0 ? $"2nd +{asset.OnlySecond}" : null }.Where(part => part is not null))
+                          + (asset.Open == 0 ? "  ✓" : "");
                     return tile;
                 })];
             Show();
@@ -166,7 +180,7 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
                 $"{result.Compared} files done by both.   Both found {result.Both}") +
                 (result.AverageOverlap is { } overlap ? string.Create(CultureInfo.InvariantCulture, $" (boxes overlap {overlap:0.00} on average)") : "") +
                 string.Create(CultureInfo.InvariantCulture,
-                    $", only the first {result.OnlyFirst}, only the second {result.OnlySecond}.   They differ in {result.Differing} {(result.Differing == 1 ? "file" : "files")}.") +
+                    $", only the first {result.OnlyFirst}, only the second {result.OnlySecond}.   They differ in {result.Differing} {(result.Differing == 1 ? "file" : "files")}; {result.Assets.Sum(asset => asset.Open)} differences in {result.Assets.Count(asset => asset.Open > 0)} files are not judged yet.") +
                 (_settled ? "" : "   Still running.");
             OnPropertyChanged(nameof(ViewedTitle));
             Error = null;
@@ -194,12 +208,16 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
     {
         var region = box.Region.Box!;
         static string Score(double? score) => score is { } value ? value.ToString(" 0.00", CultureInfo.InvariantCulture) : "";
-        return box.Side switch
+        // What a person has judged is drawn solid, as everywhere: green a face, red not a face, grey ignored.
+        var said = box.Answer switch { FactAnswer.Yes => ": a face", FactAnswer.No => ": not a face", FactAnswer.Ignore => ": ignored", _ => "" };
+        var (label, side) = box.Side switch
         {
-            ComparedSide.First => new BoxMark(region[0], region[1], region[2], region[3], $"only {firstName}{Score(box.ScoreFirst)}", Side: BoxSide.OnlyFirst),
-            ComparedSide.Second => new BoxMark(region[0], region[1], region[2], region[3], $"only {secondName}{Score(box.ScoreSecond)}", Side: BoxSide.OnlySecond),
-            _ => new BoxMark(region[0], region[1], region[2], region[3], "both, overlap" + Score(box.Overlap)),
+            ComparedSide.First => ($"only {firstName}{Score(box.ScoreFirst)}", BoxSide.OnlyFirst),
+            ComparedSide.Second => ($"only {secondName}{Score(box.ScoreSecond)}", BoxSide.OnlySecond),
+            _ => ("both, overlap" + Score(box.Overlap), BoxSide.Both),
         };
+        return new BoxMark(region[0], region[1], region[2], region[3], label + said, Verified: box.Answer is not null, Side: side,
+            Rejected: box.Answer == FactAnswer.No, Ignored: box.Answer == FactAnswer.Ignore);
     }
 
     private void Clear(string summary)
@@ -223,7 +241,12 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
 
     private void Show(bool force = false)
     {
-        var shown = OnlyDiffering ? _all.Where(tile => tile.BadgeText is not null).ToList() : _all;
+        var shown = ShowIndex switch
+        {
+            0 => _all.Where(tile => _byAsset.TryGetValue(tile.Asset.Id, out var asset) && asset.Open > 0).ToList(),
+            1 => _all.Where(tile => tile.BadgeText is not null).ToList(),
+            _ => _all,
+        };
         if (!force && shown.SequenceEqual(_shown)) return;
         _shown = shown;
         Rows = [.. shown.Chunk(_columns).Select(chunk => new TileRow(chunk))];

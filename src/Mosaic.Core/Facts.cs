@@ -18,6 +18,9 @@ public static class FactAnswer
 {
     public const string Yes = "yes";
     public const string No = "no";
+    /// <summary>"Leave this out": something is here that should count neither for nor against a tool (too small,
+    /// too blurred, one of a crowd). Nobody is asked about it again.</summary>
+    public const string Ignore = "ignore";
     /// <summary>An undo: the fact it replaces no longer holds, and nothing is said instead.</summary>
     public const string Withdrawn = "withdrawn";
 }

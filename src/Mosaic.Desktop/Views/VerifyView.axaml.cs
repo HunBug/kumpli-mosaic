@@ -63,10 +63,16 @@ public partial class VerifyView : UserControl
         }
 
         e.Handled = true;
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         switch (e.Key)
         {
             case Key.Y or Key.Enter: await viewModel.ConfirmCommand.ExecuteAsync(null); break;
+            // With Shift an answer is for the rest of the photo: every guess of it that is in the list.
+            case Key.N or Key.Delete when shift: await viewModel.RejectRestCommand.ExecuteAsync(null); break;
+            case Key.I when shift: await viewModel.IgnoreRestCommand.ExecuteAsync(null); break;
             case Key.N or Key.Delete: await viewModel.RejectCommand.ExecuteAsync(null); break;
+            case Key.I: await viewModel.IgnoreCommand.ExecuteAsync(null); break;
+            case Key.O: viewModel.ShowOthers = !viewModel.ShowOthers; break;
             case Key.U or Key.Z: await viewModel.UndoCommand.ExecuteAsync(null); break;
             case Key.Space or Key.Right: viewModel.MoveCommand.Execute("next"); break;
             case Key.Left or Key.Back: viewModel.MoveCommand.Execute("previous"); break;

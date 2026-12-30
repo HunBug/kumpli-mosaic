@@ -37,6 +37,15 @@ public class ScoringTests
     }
 
     [Fact]
+    public void A_found_box_on_an_ignored_place_is_taken_out_of_the_count()
+    {
+        var result = Scoring.Boxes([Nudged(Left), Nudged(Low)], [Left], [], ignored: [Low]);
+        Assert.Equal(new BoxScore(1, 0, 0, 0, 1), result.Score);
+        Assert.Equal([Verdict.Right, Verdict.Ignored], result.Verdicts);
+        Assert.Equal(1.0, result.Score.Precision);   // an ignored place is neither right nor wrong
+    }
+
+    [Fact]
     public void A_found_box_nobody_has_looked_at_counts_neither_way()
     {
         var result = Scoring.Boxes([Nudged(Left), Low], [Left], []);

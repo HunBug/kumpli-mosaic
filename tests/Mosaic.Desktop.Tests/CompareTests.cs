@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Mosaic.Contracts;
 using Mosaic.Desktop.Controls;
@@ -99,16 +100,39 @@ public class CompareTests(PostgresFixture postgres)
 
         await WorkAsync(api);
         await compare.RefreshAsync();
-        Assert.Equal("3 files done by both.   Both found 3 (boxes overlap 0.76 on average), only the first 0, only the second 1.   They differ in 1 file.", compare.Summary);
+        Assert.Equal("3 files done by both.   Both found 3 (boxes overlap 0.76 on average), only the first 0, only the second 1.   They differ in 1 file; 1 differences in 1 files are not judged yet.", compare.Summary);
         Assert.Contains("alpha 1   3 found in the compared files   2.00 s each", compare.FirstLine);
         Assert.Contains("beta 1   4 found in the compared files   0.30 s each", compare.SecondLine);
 
         Assert.EndsWith("(nothing judged yet)", compare.FirstLine);
 
-        // A person says the corner thing is not a face and the face is one: both runs get numbers from that.
+        // ---- "Which of the two is right?" J opens Verify on exactly the differences ----
         var differing = compare.Rows.SelectMany(row => row.Tiles).Single().Asset.Id;
-        await api.PostAsJsonAsync("/facts", new CreateFactRequest(differing, "face", "no", new RegionDto(Corner), By: "boo"));
+        window.KeyPressQwerty(PhysicalKey.J, RawInputModifiers.None);
+        var verify = main.Verify;
+        Assert.Same(verify, main.Current);
+        await UntilAsync(() => verify.Rows.Count > 0, "the differences");
+        Assert.True(verify.IsPair);
+        Assert.Equal(("alpha", "beta"), (verify.SelectedRun!.Run.Tool, verify.Other!.Run.Tool));
+        var difference = verify.Rows.SelectMany(row => row.Tiles).Single();   // what both found is left out
+        Assert.Equal((ComparedSide.Second, true, "only 2nd 0.61"), (difference.Side, difference.IsGuessOfSecond, difference.Caption));
+        Assert.Equal("0 of 1 differences judged: 0 faces, 0 not faces, 0 ignored.   0 named.   0 drawn by hand.   3 left out.", verify.Summary);
+        Assert.Matches(@"^1 of 1   .+   only #\d+ beta  0\.61$", verify.CurrentTitle);
+        Assert.Equal([BoxSide.OnlySecond, BoxSide.Both], verify.CurrentBoxes.Select(box => box.Side));   // the other box of the photo is drawn too
+        await UntilAsync(() => verify.CurrentPicture!.IsCompleted && difference.Crop.IsCompleted, "the pictures of the difference");
+        Screenshot(window, "verify-differences");
+        // The corner thing is not a face: beta was wrong there. The face both found is one.
+        window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.None);
+        await UntilAsync(() => difference.IsNotFace, "the answer to the difference");
+        verify.OnlyDifferences = false;
+        Assert.Equal(4, verify.Rows.SelectMany(row => row.Tiles).Count());   // now also what both found (the judged one stays in place)
         await api.PostAsJsonAsync("/facts", new CreateFactRequest(differing, "face", "yes", new RegionDto(Face), By: "boo"));
+
+        // ---- Back in Compare: nothing is open any more, and both runs have numbers ----
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Compare"));
+        await UntilAsync(() => compare.Summary.Contains("0 differences in 0 files are not judged yet"), "the judged comparison");
+        Assert.Empty(compare.Rows);
+        compare.ShowIndex = 1;
         compare.SwapCommand.Execute(null);
         await UntilAsync(() => compare.FirstLine?.Contains("beta") == true && compare.FirstLine.Contains("judged:"), "the scores");
         Assert.EndsWith("judged: 1 right, 1 wrong, 0 missed   precision 0.50   recall 1.00", compare.FirstLine);
@@ -118,11 +142,11 @@ public class CompareTests(PostgresFixture postgres)
 
         // Only the picture they differ in is shown, with what each side has.
         var tile = compare.Rows.SelectMany(row => row.Tiles).Single();
-        Assert.Equal("2nd +1", tile.Badge);
+        Assert.Equal("2nd +1  ✓", tile.Badge);
         Assert.Equal([BoxSide.Both, BoxSide.OnlySecond], tile.Boxes.Select(box => box.Side));
-        Assert.Equal("both, overlap 0.76", tile.Boxes[0].Label);
-        Assert.Matches(@"^only #\d+ beta 0\.61$", tile.Boxes[1].Label);
-        Assert.All(tile.Boxes, box => Assert.False(box.Verified));
+        Assert.Equal("both, overlap 0.76: a face", tile.Boxes[0].Label);
+        Assert.Matches(@"^only #\d+ beta 0\.61: not a face$", tile.Boxes[1].Label);
+        Assert.Equal([(true, false), (true, true)], tile.Boxes.Select(box => (box.Verified, box.Rejected)));   // judged: drawn solid
         await UntilAsync(() => tile.Thumb.IsCompleted, "the thumbnail");
         Screenshot(window, "compare-grid");
 
@@ -132,7 +156,7 @@ public class CompareTests(PostgresFixture postgres)
         Screenshot(window, "compare-viewer");
         compare.CloseViewerCommand.Execute(null);
 
-        compare.OnlyDiffering = false;
+        compare.ShowIndex = 2;
         var all = compare.Rows.SelectMany(row => row.Tiles).ToList();
         Assert.Equal(3, all.Count);
         Assert.Same(tile, all[0]);                       // most disagreement first
@@ -142,7 +166,7 @@ public class CompareTests(PostgresFixture postgres)
         compare.SwapCommand.Execute(null);
         await UntilAsync(() => compare.Summary.Contains("only the first 1, only the second 0"), "the swapped comparison");
         Assert.Equal(("beta", "alpha"), (compare.First!.Run.Tool, compare.Second!.Run.Tool));
-        Assert.Equal("1st +1", compare.Rows[0].Tiles[0].Badge);
+        Assert.Equal("1st +1  ✓", compare.Rows[0].Tiles[0].Badge);
 
         compare.Second = compare.First;
         await compare.RefreshAsync();

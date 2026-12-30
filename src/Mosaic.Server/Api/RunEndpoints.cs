@@ -23,6 +23,80 @@ public static class RunEndpoints
             CreatedAt, Total, Waiting, Working, Done, Failed, Findings, AverageMs, JsonDocument.Parse(Settings).RootElement, Note);
     }
 
+    /// <summary>One place a run found in a picture. <c>Side</c> only when two runs are held against each other.</summary>
+    private sealed record Place(long? FindingId, RegionDto Region, double? Score, string? Side = null);
+
+    private static Box BoxOf(RegionDto region) => Box.FromArray(region.Box)!.Value;
+
+    /// <summary>
+    /// The places of one picture with what a person has said about each. The found places come first, in the
+    /// order given; after them the places a person confirmed that are not among them (missed ones).
+    /// </summary>
+    private static List<ReviewItemDto> HeldAgainstFacts(AssetDto asset, IReadOnlyList<Place> found, ILookup<(long AssetId, string Kind), FactDto> current, string what)
+    {
+        var judged = current[(asset.Id, what)].ToList();
+        var match = BoxMatching.Match([.. found.Select(f => BoxOf(f.Region))], [.. judged.Select(f => BoxOf(f.Region!))]);
+        var judgement = match.Pairs.ToDictionary(pair => pair.First, pair => judged[pair.Second]);
+        // A place a person confirmed that nothing was found on: it was missed.
+        var missed = match.OnlySecond.Select(i => judged[i]).Where(f => f.Answer == FactAnswer.Yes).ToList();
+
+        var places = found.Select((f, i) => (Place: f, Judgement: judgement.GetValueOrDefault(i)))
+            .Concat(missed.Select(f => (Place: new Place(null, f.Region!, null), Judgement: (FactDto?)f))).ToList();
+        var named = what == FactKind.Face ? current[(asset.Id, FactKind.Person)].Where(f => f.Answer == FactAnswer.Yes).ToList() : [];
+        var who = BoxMatching.Match([.. places.Select(p => BoxOf(p.Place.Region))], [.. named.Select(f => BoxOf(f.Region!))])
+            .Pairs.ToDictionary(pair => pair.First, pair => named[pair.Second]);
+        return [.. places.Select((p, i) => new ReviewItemDto(p.Place.FindingId, asset, p.Place.Region, p.Place.Score, p.Judgement, who.GetValueOrDefault(i), p.Place.Side))];
+    }
+
+    private sealed record Found(long Id, long RunId, long AssetId, double? Score, RegionDto Region);
+
+    private sealed record PairedAsset(AssetDto Asset, IReadOnlyList<Found> First, IReadOnlyList<Found> Second, BoxMatch Match);
+
+    /// <summary>Two runs on the files both have finished, with their boxes paired by the one rule.</summary>
+    private static async Task<(Dictionary<long, RunRow> Runs, List<PairedAsset> Assets)> PairAsync(
+        NpgsqlConnection conn, long first, long second, string what, double bar, CancellationToken ct)
+    {
+        var runs = (await conn.QueryAsync<RunRow>(new CommandDefinition(
+            RunSelect + " where r.id in (@first, @second)", new { first, second }, cancellationToken: ct))).ToDictionary(r => r.Id);
+        if (runs.Count != 2) return (runs, []);
+
+        var assets = await conn.QueryAsync<AssetDto>(new CommandDefinition($"""
+            select {Endpoints.AssetColumns}
+              from run_item x join run_item y on y.asset_id = x.asset_id
+              join asset a on a.id = x.asset_id {Endpoints.BestDateJoin}
+             where x.run_id = @first and y.run_id = @second and x.state = 'done' and y.state = 'done'
+             order by a.id
+            """, new { first, second }, cancellationToken: ct));
+        var findings = (await conn.QueryAsync<(long Id, long RunId, long AssetId, string Region, double? Score)>(new CommandDefinition("""
+            select id, run_id, asset_id, region::text, score::float8 from finding
+             where run_id in (@first, @second) and kind = @what and region ? 'box'
+             order by id
+            """, new { first, second, what }, cancellationToken: ct)))
+            .Select(f => new Found(f.Id, f.RunId, f.AssetId, f.Score, JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!))
+            .Where(f => Box.FromArray(f.Region.Box) is not null)
+            .ToLookup(f => (f.RunId, f.AssetId));
+
+        var paired = new List<PairedAsset>();
+        foreach (var asset in assets)
+        {
+            var a = findings[(first, asset.Id)].ToList();
+            var b = findings[(second, asset.Id)].ToList();
+            paired.Add(new PairedAsset(asset, a, b, BoxMatching.Match([.. a.Select(f => BoxOf(f.Region))], [.. b.Select(f => BoxOf(f.Region))], bar)));
+        }
+        return (runs, paired);
+    }
+
+    /// <summary>The boxes of a paired picture as places: what both found (as the first drew it), then only the first, then only the second.</summary>
+    private static List<Place> Places(PairedAsset p) =>
+    [
+        .. p.Match.Pairs.Select(pair => new Place(p.First[pair.First].Id, p.First[pair.First].Region, p.First[pair.First].Score, ComparedSide.Both)),
+        .. p.Match.OnlyFirst.Select(i => new Place(p.First[i].Id, p.First[i].Region, p.First[i].Score, ComparedSide.First)),
+        .. p.Match.OnlySecond.Select(i => new Place(p.Second[i].Id, p.Second[i].Region, p.Second[i].Score, ComparedSide.Second)),
+    ];
+
+    private static async Task<ILookup<(long AssetId, string Kind), FactDto>> FactsWithBoxesAsync(FactStore facts, IEnumerable<long> assetIds, CancellationToken ct) =>
+        (await facts.CurrentForAssetsAsync([.. assetIds], ct)).Where(f => Box.FromArray(f.Region?.Box) is not null).ToLookup(f => (f.AssetId, f.Kind));
+
     private const string RunSelect = """
         select r.id as Id, r.tool as Tool, r.tool_version as ToolVersion, r.sample_id as SampleId, s.name as SampleName,
                r.kind as Kind, r.stopped as Stopped, r.created_at as CreatedAt,
@@ -215,27 +289,10 @@ public static class RunEndpoints
                 .Select(f => (f.Id, f.AssetId, f.Score, Region: JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!))
                 .Where(f => Box.FromArray(f.Region.Box) is not null && assets.ContainsKey(f.AssetId))
                 .ToLookup(f => f.AssetId);
-            var current = (await facts.CurrentForAssetsAsync(assets.Keys, ct))
-                .Where(f => Box.FromArray(f.Region?.Box) is not null).ToLookup(f => (f.AssetId, f.Kind));
-
-            static Box BoxOf(RegionDto region) => Box.FromArray(region.Box)!.Value;
+            var current = await FactsWithBoxesAsync(facts, assets.Keys, ct);
             var items = new List<ReviewItemDto>();
             foreach (var asset in assets.Values)
-            {
-                var found = findings[asset.Id].ToList();
-                var judged = current[(asset.Id, what)].ToList();
-                var match = BoxMatching.Match([.. found.Select(f => BoxOf(f.Region))], [.. judged.Select(f => BoxOf(f.Region!))]);
-                var judgement = match.Pairs.ToDictionary(pair => pair.First, pair => judged[pair.Second]);
-                // A place a person confirmed that the run has nothing on: the run missed it.
-                var missed = match.OnlySecond.Select(i => judged[i]).Where(f => f.Answer == FactAnswer.Yes).ToList();
-
-                var places = found.Select((f, i) => (FindingId: (long?)f.Id, f.Region, f.Score, Judgement: judgement.GetValueOrDefault(i)))
-                    .Concat(missed.Select(f => (FindingId: (long?)null, Region: f.Region!, Score: (double?)null, Judgement: (FactDto?)f))).ToList();
-                var named = what == FactKind.Face ? current[(asset.Id, FactKind.Person)].Where(f => f.Answer == FactAnswer.Yes).ToList() : [];
-                var who = BoxMatching.Match([.. places.Select(p => BoxOf(p.Region))], [.. named.Select(f => BoxOf(f.Region!))])
-                    .Pairs.ToDictionary(pair => pair.First, pair => named[pair.Second]);
-                items.AddRange(places.Select((p, i) => new ReviewItemDto(p.FindingId, asset, p.Region, p.Score, p.Judgement, who.GetValueOrDefault(i))));
-            }
+                items.AddRange(HeldAgainstFacts(asset, [.. findings[asset.Id].Select(f => new Place(f.Id, f.Region, f.Score))], current, what));
             return Results.Ok(new RunReviewDto(run.ToDto(), what, items));
         });
 
@@ -265,7 +322,6 @@ public static class RunEndpoints
             var current = (await facts.CurrentForAssetsAsync([.. assets.Select(a => a.Id)], ct))
                 .Where(f => f.Kind == what && Box.FromArray(f.Region?.Box) is not null).ToLookup(f => f.AssetId);
 
-            static Box BoxOf(RegionDto region) => Box.FromArray(region.Box)!.Value;
             var total = BoxScore.Zero;
             var scored = new List<ScoredAssetDto>();
             foreach (var asset in assets)
@@ -273,73 +329,79 @@ public static class RunEndpoints
                 var found = findings[asset.Id].ToList();
                 var confirmed = current[asset.Id].Where(f => f.Answer == FactAnswer.Yes).ToList();
                 var rejected = current[asset.Id].Where(f => f.Answer == FactAnswer.No).ToList();
+                var ignored = current[asset.Id].Where(f => f.Answer == FactAnswer.Ignore).ToList();
                 var result = Scoring.Boxes([.. found.Select(f => BoxOf(f.Region))],
-                    [.. confirmed.Select(f => BoxOf(f.Region!))], [.. rejected.Select(f => BoxOf(f.Region!))], bar);
+                    [.. confirmed.Select(f => BoxOf(f.Region!))], [.. rejected.Select(f => BoxOf(f.Region!))], bar,
+                    [.. ignored.Select(f => BoxOf(f.Region!))]);
                 total += result.Score;
-                if (confirmed.Count + rejected.Count == 0) continue;
+                if (confirmed.Count + rejected.Count + ignored.Count == 0) continue;
                 scored.Add(new ScoredAssetDto(asset, result.Score.Right, result.Score.Wrong, result.Score.Missed, result.Score.NotJudged,
                 [
                     .. found.Select((f, i) => new ScoredBoxDto(result.Verdicts[i] switch
                     {
-                        Verdict.Right => ScoredAs.Right, Verdict.Wrong => ScoredAs.Wrong, _ => ScoredAs.NotJudged,
+                        Verdict.Right => ScoredAs.Right, Verdict.Wrong => ScoredAs.Wrong, Verdict.Ignored => ScoredAs.Ignored, _ => ScoredAs.NotJudged,
                     }, f.Region, f.Score)),
                     .. result.MissedFacts.Select(i => new ScoredBoxDto(ScoredAs.Missed, confirmed[i].Region!, null)),
-                ]));
+                ], result.Score.Ignored));
             }
             static double? Rounded(double? value) => value is { } number ? Math.Round(number, 4) : null;
             return Results.Ok(new RunScoreDto(run.ToDto(), what, bar, scored.Count, total.Right, total.Wrong, total.Missed, total.NotJudged,
-                Rounded(total.Precision), Rounded(total.Recall), scored));
+                Rounded(total.Precision), Rounded(total.Recall), scored, total.Ignored));
         });
 
-        // Where two runs agree and where they do not, on the files both have finished.
-        app.MapGet("/runs/{first:long}/compare/{second:long}", async (long first, long second, string? kind, double? minOverlap, NpgsqlDataSource db, CancellationToken ct) =>
+        // Where two runs agree and where they do not, on the files both have finished; and for each box what a
+        // person has already said about that place.
+        app.MapGet("/runs/{first:long}/compare/{second:long}", async (long first, long second, string? kind, double? minOverlap, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
         {
             var bar = minOverlap ?? BoxMatching.DefaultOverlap;
             if (!(bar > 0 && bar <= 1)) return Endpoints.Problem(400, "The overlap that counts as the same must be above 0 and at most 1.");
             if (first == second) return Endpoints.Problem(400, "Pick two different runs.");
-            var what = string.IsNullOrWhiteSpace(kind) ? "face" : kind.Trim();
+            var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
 
             await using var conn = await db.OpenConnectionAsync(ct);
-            var runs = (await conn.QueryAsync<RunRow>(new CommandDefinition(
-                RunSelect + " where r.id in (@first, @second)", new { first, second }, cancellationToken: ct))).ToDictionary(r => r.Id);
+            var (runs, paired) = await PairAsync(conn, first, second, what, bar, ct);
             if (runs.Count != 2) return Endpoints.Problem(404, "No such run.");
-
-            var assets = await conn.QueryAsync<AssetDto>(new CommandDefinition($"""
-                select {Endpoints.AssetColumns}
-                  from run_item x join run_item y on y.asset_id = x.asset_id
-                  join asset a on a.id = x.asset_id {Endpoints.BestDateJoin}
-                 where x.run_id = @first and y.run_id = @second and x.state = 'done' and y.state = 'done'
-                 order by a.id
-                """, new { first, second }, cancellationToken: ct));
-            var findings = (await conn.QueryAsync<(long RunId, long AssetId, string Region, double? Score)>(new CommandDefinition("""
-                select run_id, asset_id, region::text, score::float8 from finding
-                 where run_id in (@first, @second) and kind = @what and region ? 'box'
-                 order by id
-                """, new { first, second, what }, cancellationToken: ct)))
-                .Select(f => (f.RunId, f.AssetId, f.Score, Region: JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!))
-                .Where(f => Box.FromArray(f.Region.Box) is not null)
-                .ToLookup(f => (f.RunId, f.AssetId));
+            var current = await FactsWithBoxesAsync(facts, paired.Select(p => p.Asset.Id), ct);
 
             var compared = new List<ComparedAssetDto>();
             var overlaps = new List<double>();
-            foreach (var asset in assets)
+            foreach (var p in paired)
             {
-                var a = findings[(first, asset.Id)].ToList();
-                var b = findings[(second, asset.Id)].ToList();
-                var match = BoxMatching.Match(
-                    [.. a.Select(f => Box.FromArray(f.Region.Box)!.Value)], [.. b.Select(f => Box.FromArray(f.Region.Box)!.Value)], bar);
-                overlaps.AddRange(match.Pairs.Select(pair => pair.Overlap));
-                compared.Add(new ComparedAssetDto(asset, match.Pairs.Count, match.OnlyFirst.Count, match.OnlySecond.Count,
+                var places = Places(p);
+                var said = HeldAgainstFacts(p.Asset, places, current, what);   // the found places come first, in the same order
+                string? Answer(int at) => said[at].Judgement?.Answer;
+                overlaps.AddRange(p.Match.Pairs.Select(pair => pair.Overlap));
+                var (both, onlyFirst) = (p.Match.Pairs.Count, p.Match.OnlyFirst.Count);
+                List<ComparedBoxDto> boxes =
                 [
-                    .. match.Pairs.Select(pair => new ComparedBoxDto(ComparedSide.Both, a[pair.First].Region, a[pair.First].Score,
-                        b[pair.Second].Score, Math.Round(pair.Overlap, 4), b[pair.Second].Region)),
-                    .. match.OnlyFirst.Select(i => new ComparedBoxDto(ComparedSide.First, a[i].Region, ScoreFirst: a[i].Score)),
-                    .. match.OnlySecond.Select(i => new ComparedBoxDto(ComparedSide.Second, b[i].Region, ScoreSecond: b[i].Score)),
-                ]));
+                    .. p.Match.Pairs.Select((pair, i) => new ComparedBoxDto(ComparedSide.Both, p.First[pair.First].Region, p.First[pair.First].Score,
+                        p.Second[pair.Second].Score, Math.Round(pair.Overlap, 4), p.Second[pair.Second].Region, Answer(i))),
+                    .. p.Match.OnlyFirst.Select((at, i) => new ComparedBoxDto(ComparedSide.First, p.First[at].Region, ScoreFirst: p.First[at].Score, Answer: Answer(both + i))),
+                    .. p.Match.OnlySecond.Select((at, i) => new ComparedBoxDto(ComparedSide.Second, p.Second[at].Region, ScoreSecond: p.Second[at].Score, Answer: Answer(both + onlyFirst + i))),
+                ];
+                compared.Add(new ComparedAssetDto(p.Asset, both, onlyFirst, p.Match.OnlySecond.Count, boxes,
+                    boxes.Count(box => box.Side != ComparedSide.Both && box.Answer is null)));
             }
             return Results.Ok(new RunComparisonDto(runs[first].ToDto(), runs[second].ToDto(), what, bar, compared.Count,
                 compared.Count(c => c.OnlyFirst + c.OnlySecond > 0), compared.Sum(c => c.Both), compared.Sum(c => c.OnlyFirst),
                 compared.Sum(c => c.OnlySecond), overlaps.Count == 0 ? null : Math.Round(overlaps.Average(), 4), compared));
+        });
+
+        // Two runs gone through together: every place either of them found, with what a person said about it,
+        // and the places a person marked that neither found. The Verify place judges the differences from this.
+        app.MapGet("/runs/{first:long}/compare/{second:long}/review", async (long first, long second, string? kind, double? minOverlap, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
+        {
+            var bar = minOverlap ?? BoxMatching.DefaultOverlap;
+            if (!(bar > 0 && bar <= 1)) return Endpoints.Problem(400, "The overlap that counts as the same must be above 0 and at most 1.");
+            if (first == second) return Endpoints.Problem(400, "Pick two different runs.");
+            var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
+
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var (runs, paired) = await PairAsync(conn, first, second, what, bar, ct);
+            if (runs.Count != 2) return Endpoints.Problem(404, "No such run.");
+            var current = await FactsWithBoxesAsync(facts, paired.Select(p => p.Asset.Id), ct);
+            var items = paired.SelectMany(p => HeldAgainstFacts(p.Asset, Places(p), current, what)).ToList();
+            return Results.Ok(new RunReviewDto(runs[first].ToDto(), what, items, runs[second].ToDto()));
         });
 
         // ---- the queue, for workers ----

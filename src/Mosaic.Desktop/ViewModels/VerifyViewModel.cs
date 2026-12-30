@@ -20,14 +20,18 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     public RegionDto Region { get; } = item.Region;
     public double? Score { get; } = item.Score;
 
+    /// <summary>When two runs are gone through together: who found this (see <see cref="ComparedSide"/>). Otherwise null.</summary>
+    public string? Side { get; } = item.Side;
+
     public Task<Bitmap?> Crop => _crop ??= pictures.GetCropAsync(Asset, Region.Box!, problem => Problem = problem);
 
     [ObservableProperty]
     public partial string? Problem { get; set; }
 
-    /// <summary>The fact that says "a face" or "not a face". Null: still only the tool's guess.</summary>
+    /// <summary>The fact that says "a face", "not a face" or "ignore". Null: still only the tool's guess.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGuess), nameof(IsFace), nameof(IsNotFace), nameof(Caption))]
+    [NotifyPropertyChangedFor(nameof(IsGuess), nameof(IsFace), nameof(IsNotFace), nameof(IsIgnored), nameof(IsDimmed), nameof(Caption),
+        nameof(IsGuessOfBoth), nameof(IsGuessOfFirst), nameof(IsGuessOfSecond))]
     public partial FactDto? Judgement { get; set; } = item.Judgement;
 
     /// <summary>The fact that says who it is.</summary>
@@ -41,10 +45,26 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     public bool IsGuess => Judgement is null;
     public bool IsFace => Judgement?.Answer == FactAnswer.Yes;
     public bool IsNotFace => Judgement?.Answer == FactAnswer.No;
+    public bool IsIgnored => Judgement?.Answer == FactAnswer.Ignore;
+    public bool IsDimmed => IsNotFace || IsIgnored;
+
+    /// <summary>A difference of two runs: only one of them has it.</summary>
+    public bool IsOneSided => Side is ComparedSide.First or ComparedSide.Second;
+
+    // The colour of a guess says who guessed it, as in Compare: amber both (or the one run), blue first, pink second.
+    public bool IsGuessOfBoth => IsGuess && !IsOneSided;
+    public bool IsGuessOfFirst => IsGuess && Side == ComparedSide.First;
+    public bool IsGuessOfSecond => IsGuess && Side == ComparedSide.Second;
+
+    /// <summary>How large it is in its photo: the longer side of the box, as a part of the photo.</summary>
+    public double Size => Math.Max(Region.Box![2], Region.Box[3]);
+
+    public string ScoreText => Score is { } score ? score.ToString("0.00", CultureInfo.InvariantCulture) : "";
+
+    public string SideText => Side switch { ComparedSide.First => "only 1st ", ComparedSide.Second => "only 2nd ", ComparedSide.Both => "both ", _ => "" };
 
     public string Caption => Person?.Person?.Name
-        ?? (IsNotFace ? "not a face" : FindingId is null ? "drawn by hand"
-            : Score is { } score ? score.ToString("0.00", CultureInfo.InvariantCulture) : "");
+        ?? (IsNotFace ? "not a face" : IsIgnored ? "ignored" : FindingId is null ? "drawn by hand" : SideText + ScoreText);
 
     [RelayCommand]
     private void Select() => select(this);
@@ -53,34 +73,73 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
 
 /// <summary>
-/// The Verify place: go through what a run found, the least certain first, and say what is true. Every
+/// The Verify place: go through what a run found, or what two runs disagree on, and say what is true. Every
 /// answer is a fact; facts are only ever added, so "undo" and "change my mind" add facts too.
 /// </summary>
 public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
 {
     public const double TileSize = 116;
 
-    /// <summary>What one key press did, so it can be taken back: the facts it added.</summary>
-    private sealed record Done(FaceTileViewModel Tile, long? JudgementFact, long? PersonFact, bool Added);
+    /// <summary>What one answer did to one face: the facts it added.</summary>
+    private sealed record Change(FaceTileViewModel Tile, long? JudgementFact, long? PersonFact);
+
+    /// <summary>What one key press did, so it can be taken back as a whole.</summary>
+    private sealed record Done(IReadOnlyList<Change> Changes, bool Added);
 
     private List<FaceTileViewModel> _all = [];
+    private List<FaceTileViewModel> _scope = [];
     private List<FaceTileViewModel> _shown = [];
+    private List<FaceTileViewModel> _onPhoto = [];
     private List<PersonDto> _persons = [];
     private readonly List<Done> _done = [];
     private int _columns = 5;
-    private long? _loadedRun;
+    private (long Run, long Other, long? Asset)? _asked;
     private bool _busy;
+    private bool _picking;
+    private bool _refreshing;
+    private bool _again;
 
     public ObservableCollection<RunRow> Runs { get; } = [];
 
     [ObservableProperty]
     public partial RunRow? SelectedRun { get; set; }
 
+    /// <summary>A second run to go through together with the first: then the list is what the two disagree on.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsPair))]
+    public partial RunRow? Other { get; set; }
+
+    public bool IsPair => Other is not null && Other.Run.Id != SelectedRun?.Run.Id;
+
     [ObservableProperty]
     public partial IReadOnlyList<FaceRow> Rows { get; set; } = [];
 
+    public IReadOnlyList<string> ShowOptions { get; } = ["To do", "Judged", "All"];
+
+    /// <summary>0: what nobody has judged yet. 1: what is judged. 2: everything.</summary>
     [ObservableProperty]
-    public partial bool OnlyUnjudged { get; set; } = true;
+    public partial int ShowIndex { get; set; }
+
+    /// <summary>With two runs: leave out what both found, the list is only the differences.</summary>
+    [ObservableProperty]
+    public partial bool OnlyDifferences { get; set; } = true;
+
+    public IReadOnlyList<string> SizeOptions { get; } = ["Any size", "2 % of the photo and larger", "4 % and larger", "8 % and larger"];
+
+    private static readonly double[] Sizes = [0, 0.02, 0.04, 0.08];
+
+    /// <summary>Faces smaller than this are left out of the list (crowds). They stay guesses and count for nothing.</summary>
+    [ObservableProperty]
+    public partial int SizeIndex { get; set; }
+
+    public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo"];
+
+    [ObservableProperty]
+    public partial int OrderIndex { get; set; }
+
+    /// <summary>Draw the other boxes of the photo too (thin), or only the one in question.</summary>
+    [ObservableProperty]
+    public partial bool ShowOthers { get; set; } = true;
 
     [ObservableProperty]
     public partial string Summary { get; set; } = "Pick a run.";
@@ -98,11 +157,20 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [ObservableProperty]
     public partial Task<Bitmap?>? CurrentPicture { get; set; }
 
-    /// <summary>Every face of that photo; the current one drawn thicker.</summary>
+    /// <summary>The faces of that photo; the current one lit.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<BoxMark> CurrentBoxes { get; set; } = [];
 
-    public string CurrentTitle => Current is { } tile ? $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}" : "";
+    public string CurrentTitle => Current is not { } tile ? ""
+        : $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}".TrimEnd();
+
+    private string Who(FaceTileViewModel tile) => tile.Side switch
+    {
+        ComparedSide.First when SelectedRun is { } run => $"only #{run.Run.Id} {run.Run.Tool}  ",
+        ComparedSide.Second when Other is { } run => $"only #{run.Run.Id} {run.Run.Tool}  ",
+        ComparedSide.Both => "both  ",
+        _ => tile.FindingId is null ? "drawn by hand" : "",
+    };
 
     /// <summary>The row of the grid the current face is in, so the view can keep it in sight.</summary>
     public int CurrentRow => Current is { } tile && _shown.IndexOf(tile) is >= 0 and var index ? index / _columns : 0;
@@ -127,12 +195,45 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
                     && p.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase))).Take(8)];
     }
 
-    partial void OnSelectedRunChanged(RunRow? value)
+    partial void OnSelectedRunChanged(RunRow? value) => PickChanged();
+
+    partial void OnOtherChanged(RunRow? value)
     {
-        if (value?.Run.Id != _loadedRun) _ = RefreshAsync();
+        if (_picking) return;
+        // Differences are judged photo by photo: the boxes of one photo belong together.
+        if (IsPair)
+        {
+            _picking = true;
+            OrderIndex = 1;
+            _picking = false;
+        }
+        PickChanged();
     }
 
-    partial void OnOnlyUnjudgedChanged(bool value) => Show(keep: Current);
+    private void PickChanged()
+    {
+        if (!_picking) _ = RefreshAsync();
+    }
+
+    partial void OnShowIndexChanged(int value) => Filter();
+
+    partial void OnOnlyDifferencesChanged(bool value) => Filter();
+
+    partial void OnSizeIndexChanged(int value) => Filter();
+
+    partial void OnOrderIndexChanged(int value)
+    {
+        if (_picking) return;
+        Sort();
+        Show(keep: Current);
+    }
+
+    private void Filter()
+    {
+        if (!_picking) Show(keep: Current);
+    }
+
+    partial void OnShowOthersChanged(bool value) => ShowBoxes();
 
     partial void OnCurrentChanged(FaceTileViewModel? oldValue, FaceTileViewModel? newValue)
     {
@@ -145,10 +246,27 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         OnPropertyChanged(nameof(CurrentRow));
     }
 
-    private void ShowBoxes() => CurrentBoxes = Current is not { } current ? []
-        : [.. _all.Where(tile => tile.Asset.Id == current.Asset.Id).Select(tile => new BoxMark(
-            tile.Region.Box![0], tile.Region.Box[1], tile.Region.Box[2], tile.Region.Box[3],
-            tile.Caption, Verified: !tile.IsGuess, Rejected: tile.IsNotFace, Current: ReferenceEquals(tile, current)))];
+    private bool BigEnough(FaceTileViewModel tile) => tile.Size >= Sizes[Math.Clamp(SizeIndex, 0, Sizes.Length - 1)];
+
+    private void ShowBoxes()
+    {
+        if (Current is not { } current)
+        {
+            (_onPhoto, CurrentBoxes) = ([], []);
+            return;
+        }
+        // The others are drawn thin. In a crowd the ones too small for the list are left out, unless judged.
+        _onPhoto = [.. _all.Where(tile => ReferenceEquals(tile, current)
+            || (ShowOthers && tile.Asset.Id == current.Asset.Id && (BigEnough(tile) || !tile.IsGuess)))];
+        CurrentBoxes = [.. _onPhoto.Select(tile =>
+        {
+            // A face a person drew over a tool's box is shown as the person drew it.
+            var box = tile.IsFace && tile.Judgement?.Region?.Box is { Count: 4 } drawn ? drawn : tile.Region.Box!;
+            return new BoxMark(box[0], box[1], box[2], box[3], tile.Caption, Verified: !tile.IsGuess, Rejected: tile.IsNotFace,
+                Current: ReferenceEquals(tile, current), Ignored: tile.IsIgnored,
+                Side: tile.Side == ComparedSide.First ? BoxSide.OnlyFirst : tile.Side == ComparedSide.Second ? BoxSide.OnlySecond : BoxSide.Both);
+        })];
+    }
 
     // No asking again while this place is open: the list must not move under the hands. F5 asks again.
     public void Enter() => _ = RefreshAsync();
@@ -157,45 +275,104 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     {
     }
 
+    /// <summary>Asked from the Compare place: go through what these two runs disagree on, starting at this photo.</summary>
+    public void OpenPair(long first, long second, long? assetId) => _asked = (first, second, assetId);
+
+    /// <summary>Back to one run: its faces, not the differences with another.</summary>
+    [RelayCommand]
+    private void OneRun() => Other = null;
+
     [RelayCommand]
     public async Task RefreshAsync()
+    {
+        // One load at a time; a pick made meanwhile is loaded right after.
+        if (_refreshing)
+        {
+            _again = true;
+            return;
+        }
+        _refreshing = true;
+        try
+        {
+            do
+            {
+                _again = false;
+                await LoadAsync();
+            } while (_again);
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    private async Task LoadAsync()
     {
         try
         {
             var runs = await client.RunsAsync();
-            if (!runs.Select(r => r.Id).SequenceEqual(Runs.Select(r => r.Run.Id)))
+            var asked = _asked;
+            _asked = null;
+            var changed = !runs.Select(r => r.Id).SequenceEqual(Runs.Select(r => r.Run.Id));
+            if (asked is not null || changed)
             {
-                var selected = SelectedRun?.Run.Id;
-                Runs.Clear();
-                foreach (var run in runs) Runs.Add(new RunRow(run));
-                _loadedRun = selected;   // do not load twice: the pick below is followed by the load further down
-                SelectedRun = Runs.FirstOrDefault(row => row.Run.Id == selected) ?? Runs.FirstOrDefault();
+                var (selected, other) = asked is { } pair ? (pair.Run, pair.Other) : (SelectedRun?.Run.Id, Other?.Run.Id);
+                _picking = true;
+                try
+                {
+                    if (changed)
+                    {
+                        Runs.Clear();
+                        foreach (var run in runs) Runs.Add(new RunRow(run));
+                    }
+                    SelectedRun = Runs.FirstOrDefault(row => row.Run.Id == selected) ?? Runs.FirstOrDefault();
+                    Other = Runs.FirstOrDefault(row => row.Run.Id == other);
+                    if (asked is not null) (OrderIndex, ShowIndex, OnlyDifferences) = (1, 0, true);
+                }
+                finally
+                {
+                    _picking = false;
+                }
             }
             _persons = await client.PersonsAsync();
             Suggest();
             if (SelectedRun is not { } row)
             {
                 _all = [];
-                _loadedRun = null;
                 Show();
                 Summary = "There is no run yet. Start one in the Runs place.";
                 return;
             }
 
-            var review = await client.ReviewAsync(row.Run.Id);
-            _loadedRun = row.Run.Id;
+            var second = IsPair ? Other : null;
+            var review = second is null ? await client.ReviewAsync(row.Run.Id) : await client.ReviewPairAsync(row.Run.Id, second.Run.Id);
             _done.Clear();
-            // The least certain first: that is where a tool is most often wrong. What was drawn by hand comes last.
             _all = [.. review.Items.Where(item => item.Region.Box is { Count: 4 })
-                .OrderBy(item => item.Score ?? double.MaxValue).ThenBy(item => item.Asset.Id).ThenBy(item => item.FindingId)
                 .Select(item => new FaceTileViewModel(item, pictures, tile => Current = tile))];
+            Sort();
             Show();
+            if (asked?.Asset is { } assetId && _shown.FirstOrDefault(tile => tile.Asset.Id == assetId) is { } there) Current = there;
             Error = null;
         }
         catch (MosaicApiException e)
         {
             Error = e.Message;
         }
+    }
+
+    private void Sort()
+    {
+        if (OrderIndex == 0)
+        {
+            // The least certain first: that is where a tool is most often wrong. What was drawn by hand comes last.
+            _all = [.. _all.OrderBy(tile => tile.Score ?? double.MaxValue).ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
+            return;
+        }
+        // Photo by photo: the photos with the most still to decide first; in a photo the differences first, then left to right.
+        var open = _all.GroupBy(tile => tile.Asset.Id).ToDictionary(photo => photo.Key,
+            photo => photo.Count(tile => tile.IsGuess && (tile.Side is null || tile.IsOneSided)));
+        _all = [.. _all.OrderByDescending(tile => open[tile.Asset.Id]).ThenBy(tile => tile.Asset.Id)
+            .ThenBy(tile => tile.IsOneSided ? 0 : 1).ThenBy(tile => tile.Region.Box![0]).ThenBy(tile => tile.Region.Box![1])];
     }
 
     public void SetGridWidth(double width)
@@ -207,23 +384,34 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         OnPropertyChanged(nameof(CurrentRow));
     }
 
+    /// <summary>What the list is about: with two runs, by default only what they disagree on; never what is too small.</summary>
+    private bool InScope(FaceTileViewModel tile) =>
+        BigEnough(tile) && (!IsPair || !OnlyDifferences || tile.Side != ComparedSide.Both);
+
+    private bool Wanted(FaceTileViewModel tile) => ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, _ => true };
+
     /// <summary>Lays the grid out again. Only called on purpose (load, filter): judging never moves the tiles.</summary>
     private void Show(FaceTileViewModel? keep = null)
     {
-        _shown = OnlyUnjudged ? [.. _all.Where(tile => tile.IsGuess || ReferenceEquals(tile, keep))] : _all;
+        _scope = [.. _all.Where(InScope)];
+        _shown = [.. _all.Where(tile => (InScope(tile) && Wanted(tile)) || ReferenceEquals(tile, keep))];
         Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
         Current = keep is not null && _shown.Contains(keep) ? keep : _shown.FirstOrDefault();
+        ShowBoxes();
         Count();
     }
 
     private void Count()
     {
-        var faces = _all.Count(tile => tile.IsFace);
-        var notFaces = _all.Count(tile => tile.IsNotFace);
+        var faces = _scope.Count(tile => tile.IsFace);
+        var notFaces = _scope.Count(tile => tile.IsNotFace);
+        var ignored = _scope.Count(tile => tile.IsIgnored);
+        var what = IsPair && OnlyDifferences ? "differences" : "faces";
         Summary = _all.Count == 0
-            ? (SelectedRun is null ? "Pick a run." : "This run has found no face (yet).")
+            ? (SelectedRun is null ? "Pick a run." : IsPair ? "These two runs have found no face (yet)." : "This run has found no face (yet).")
             : string.Create(CultureInfo.InvariantCulture,
-                $"{faces + notFaces} of {_all.Count} judged: {faces} faces, {notFaces} not faces.   {_all.Count(tile => tile.Person is not null)} named.   {_all.Count(tile => tile.FindingId is null)} drawn by hand.");
+                $"{faces + notFaces + ignored} of {_scope.Count} {what} judged: {faces} faces, {notFaces} not faces, {ignored} ignored.   {_scope.Count(tile => tile.Person is not null)} named.   {_scope.Count(tile => tile.FindingId is null)} drawn by hand.")
+              + (_scope.Count < _all.Count ? string.Create(CultureInfo.InvariantCulture, $"   {_all.Count - _scope.Count} left out.") : "");
         OnPropertyChanged(nameof(CurrentTitle));
     }
 
@@ -237,25 +425,65 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [RelayCommand]
     private Task RejectAsync() => JudgeAsync(FactAnswer.No);
 
+    /// <summary>"Leave this out": too small, too blurred, one of a crowd. Counts for nothing and is not asked again.</summary>
+    [RelayCommand]
+    private Task IgnoreAsync() => JudgeAsync(FactAnswer.Ignore);
+
+    /// <summary>"None of the rest in this photo is a face": every guess of this photo that is in the list.</summary>
+    [RelayCommand]
+    private Task RejectRestAsync() => JudgeRestAsync(FactAnswer.No);
+
+    /// <summary>"Leave the rest of this photo out": for a crowd, after the faces that matter are judged.</summary>
+    [RelayCommand]
+    private Task IgnoreRestAsync() => JudgeRestAsync(FactAnswer.Ignore);
+
+    private async Task<Change?> AnswerAsync(FaceTileViewModel tile, string answer)
+    {
+        long? judgement = null;
+        if (tile.Judgement?.Answer != answer)
+        {
+            tile.Judgement = await AddAsync(tile, FactKind.Face, answer, null, tile.Judgement?.Id);
+            judgement = tile.Judgement.Id;
+        }
+        // Only a face is somebody: a name given before is taken back.
+        if (answer != FactAnswer.Yes && tile.Person is { } named)
+        {
+            await client.WithdrawFactAsync(named.Id);
+            tile.Person = null;
+        }
+        return judgement is null ? null : new Change(tile, judgement, null);
+    }
+
     private async Task JudgeAsync(string answer)
     {
         if (Current is not { } tile) return;
         await GuardAsync(async () =>
         {
-            long? judgement = null, person = null;
-            if (tile.Judgement?.Answer != answer)
-            {
-                tile.Judgement = await AddAsync(tile, FactKind.Face, answer, null, tile.Judgement?.Id);
-                judgement = tile.Judgement.Id;
-            }
-            // What is not a face is nobody: a name given before is taken back.
-            if (answer == FactAnswer.No && tile.Person is { } named)
-            {
-                await client.WithdrawFactAsync(named.Id);
-                tile.Person = null;
-            }
-            if (judgement is not null) _done.Add(new Done(tile, judgement, person, false));
+            if (await AnswerAsync(tile, answer) is { } change) _done.Add(new Done([change], false));
             Step(1);
+        });
+    }
+
+    private async Task JudgeRestAsync(string answer)
+    {
+        if (Current is not { } tile) return;
+        await GuardAsync(async () =>
+        {
+            var changes = new List<Change>();
+            try
+            {
+                foreach (var rest in _shown.Where(other => other.Asset.Id == tile.Asset.Id && other.IsGuess).ToList())
+                    if (await AnswerAsync(rest, answer) is { } change) changes.Add(change);
+            }
+            finally
+            {
+                if (changes.Count > 0) _done.Add(new Done(changes, false));
+            }
+            // On to the next thing still to judge, which is in another photo now.
+            var next = _shown.Skip(_shown.IndexOf(tile) + 1).FirstOrDefault(other => other.IsGuess);
+            ShowBoxes();
+            Count();
+            if (next is not null) Current = next;
         });
     }
 
@@ -305,7 +533,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             tile.Person = await AddAsync(tile, FactKind.Person, FactAnswer.Yes, who.Id, tile.Person?.Id);
             person = tile.Person.Id;
         }
-        if (judgement is not null || person is not null) _done.Add(new Done(tile, judgement, person, false));
+        if (judgement is not null || person is not null) _done.Add(new Done([new Change(tile, judgement, person)], false));
         NameText = "";
         Step(1);
     }
@@ -314,7 +542,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         client.AddFactAsync(new CreateFactRequest(tile.Asset.Id, kind, answer,
             tile.FindingId is null ? tile.Region : null, personId, replaces, tile.FindingId));
 
-    /// <summary>Takes back what the last answer added. The place is then unjudged again (and can be judged anew).</summary>
+    /// <summary>Takes back what the last key press added, all of it. The places are then unjudged again.</summary>
     [RelayCommand]
     private async Task UndoAsync()
     {
@@ -322,35 +550,44 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         var last = _done[^1];
         await GuardAsync(async () =>
         {
-            if (last.PersonFact is { } person)
+            foreach (var change in last.Changes)
             {
-                await client.WithdrawFactAsync(person);
-                last.Tile.Person = null;
-            }
-            if (last.JudgementFact is { } judgement)
-            {
-                await client.WithdrawFactAsync(judgement);
-                last.Tile.Judgement = null;
+                if (change.PersonFact is { } person)
+                {
+                    await client.WithdrawFactAsync(person);
+                    change.Tile.Person = null;
+                }
+                if (change.JudgementFact is { } judgement)
+                {
+                    await client.WithdrawFactAsync(judgement);
+                    change.Tile.Judgement = null;
+                }
             }
             _done.RemoveAt(_done.Count - 1);
+            var first = last.Changes[0].Tile;
             if (last.Added)
             {
                 // A face drawn by hand that is taken back is no longer there at all.
                 // The other tiles stay where they are; the face before it becomes the current one.
-                var at = _shown.IndexOf(last.Tile);
-                _all.Remove(last.Tile);
-                _shown = [.. _shown.Where(tile => !ReferenceEquals(tile, last.Tile))];
+                var at = _shown.IndexOf(first);
+                _all.Remove(first);
+                _scope.Remove(first);
+                _shown = [.. _shown.Where(tile => !ReferenceEquals(tile, first))];
                 Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
-                if (ReferenceEquals(Current, last.Tile) || Current is null)
+                if (ReferenceEquals(Current, first) || Current is null)
                     Current = _shown.Count == 0 ? null : _shown[Math.Clamp(at - 1, 0, _shown.Count - 1)];
             }
-            else if (_shown.Contains(last.Tile)) Current = last.Tile;
+            else if (_shown.Contains(first)) Current = first;
             ShowBoxes();
             Count();
         });
     }
 
-    /// <summary>A face the tool missed, drawn on the photo by hand: "a face here".</summary>
+    /// <summary>
+    /// A box drawn on the photo by hand: "a face, exactly here". Drawn over a guess (the tool's box was not
+    /// good), it is the answer to that guess and the drawn box is what is kept as the truth. Drawn where
+    /// no tool has anything, it is a face the tools missed.
+    /// </summary>
     [RelayCommand]
     private async Task DrawnAsync(BoxMark box)
     {
@@ -358,16 +595,49 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         await GuardAsync(async () =>
         {
             var region = new RegionDto([Math.Round(box.X, 5), Math.Round(box.Y, 5), Math.Round(box.Width, 5), Math.Round(box.Height, 5)]);
+            var drawn = Box.FromArray(region.Box)!.Value;
+            var over = _all.Where(tile => tile.Asset.Id == beside.Asset.Id && tile.IsGuess)
+                .Select(tile => (Tile: tile, Overlap: Box.FromArray(tile.Region.Box)!.Value.Overlap(drawn)))
+                .Where(pair => pair.Overlap >= BoxMatching.DefaultOverlap).OrderByDescending(pair => pair.Overlap)
+                .Select(pair => pair.Tile).FirstOrDefault();
             var fact = await client.AddFactAsync(new CreateFactRequest(beside.Asset.Id, FactKind.Face, FactAnswer.Yes, region));
+            if (over is not null)
+            {
+                over.Judgement = fact;
+                _done.Add(new Done([new Change(over, fact.Id, null)], false));
+                if (_shown.Contains(over)) Current = over;
+                ShowBoxes();
+                Count();
+                return;
+            }
             var tile = new FaceTileViewModel(new ReviewItemDto(null, beside.Asset, region, null, fact, null), pictures, picked => Current = picked);
-            _all.Insert(_all.IndexOf(beside) + 1, tile);
-            _done.Add(new Done(tile, fact.Id, null, true));
+            _done.Add(new Done([new Change(tile, fact.Id, null)], true));
             // It takes its place right after the face it was drawn beside, and is the current one: ready to be named.
-            _shown = OnlyUnjudged ? [.. _shown.Take(_shown.IndexOf(beside) + 1), tile, .. _shown.Skip(_shown.IndexOf(beside) + 1)] : _all;
-            Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
+            Insert(tile, beside);
             Current = tile;
             Count();
         });
+    }
+
+    private void Insert(FaceTileViewModel tile, FaceTileViewModel after)
+    {
+        if (!_all.Contains(tile)) _all.Insert(_all.IndexOf(after) + 1, tile);
+        if (!_scope.Contains(tile)) _scope.Add(tile);
+        var at = _shown.IndexOf(after) + 1;
+        _shown = [.. _shown.Take(at), tile, .. _shown.Skip(at)];
+        Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
+    }
+
+    /// <summary>A click on a box of the photo: that face becomes the one in question, also when the list left it out.</summary>
+    [RelayCommand]
+    private void Picked(BoxMark box)
+    {
+        var at = CurrentBoxes.ToList().FindIndex(mark => ReferenceEquals(mark, box));
+        if (at < 0 || at >= _onPhoto.Count || Current is not { } current) return;
+        var tile = _onPhoto[at];
+        if (ReferenceEquals(tile, current)) return;
+        if (!_shown.Contains(tile)) Insert(tile, current);
+        Current = tile;
     }
 
     [RelayCommand]
