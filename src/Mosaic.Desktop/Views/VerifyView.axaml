@@ -169,6 +169,21 @@
                     <Button Content="none is a face (Shift+N)" Command="{Binding RejectRestCommand}" Focusable="False" Margin="0,0,6,4" />
                     <Button Content="ignore (Shift+I)" Command="{Binding IgnoreRestCommand}" Focusable="False" Margin="0,0,6,4" />
                 </WrapPanel>
+                <WrapPanel IsVisible="{Binding HasPresent}">
+                    <TextBlock Text="Also in this photo, no face seen:" VerticalAlignment="Center" Margin="0,0,6,4" Opacity="0.8" />
+                    <ItemsControl ItemsSource="{Binding Present}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="c:FactDto">
+                                <Button Content="{Binding Person.Name, StringFormat='{}{0}  ✕'}" Focusable="False" Margin="0,0,6,4" Padding="8,2"
+                                        Command="{Binding $parent[UserControl].((vm:VerifyViewModel)DataContext).RemovePresentCommand}" CommandParameter="{Binding}"
+                                        ToolTip.Tip="Take it back: this person is not in the photo." />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </WrapPanel>
                 <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="{Binding NameHint}" />
                 <ItemsControl ItemsSource="{Binding Suggestions}">
                     <ItemsControl.ItemsPanel>

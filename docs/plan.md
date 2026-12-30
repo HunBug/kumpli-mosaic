@@ -192,17 +192,77 @@ adapter needs Immich's current API read from its documentation first (it changes
 
 ## Step 6: the second kind of tool
 
-### [ ] 6.1 NSFW tool and filter
+### [ ] 6.1 Labels for what is seen of a body (was: NSFW tool and filter)
 
-- **Done when:** one NSFW model runs as a tool and stores a score per photo (and regions if the model gives them);
-  facts "sensitive: yes / no" can be set in the Verify place and the run is scored against them; every grid has a
-  filter (hide, blur, only) that uses facts first, then the promoted run.
+Changed by Boo on 2026-12-30: **no filter, no hiding, no blur** ("these are my own photos, and i will see these").
+What is wanted instead is more to say about a photo: what is seen, and how far it goes.
+
+**Built 2026-12-30, not tried by Boo:** `tools/nudenet` (NudeNet's detector, local, CPU). Per photo it gives a box
+with a label for each thing seen (breast, buttocks, genitalia, anus, belly, armpits, feet; covered or exposed) and
+one level for the whole photo: none, mild, nude, explicit. Results shows the labels on the boxes, the level in the
+corner of each tile, and a Label picker that keeps only the files with one label.
+
+- **Done when:** Boo has run it on the 2004 sample and looked at what it says; the labels and levels are kept or
+  changed from that.
+- **Open, in this order when wanted:**
+  - a second labeller of another family, to hold against the first (a classifier with classes like drawing /
+    neutral / sexy / porn, or a tagger that gives a rating and tags), as with the two face tools;
+  - facts for labels ("this label is right / wrong"), so a labeller can be scored like a face tool;
+  - labels in the views beyond Results (Samples, search by label).
 
 ### [ ] 6.2 Fix the tool contract
 
 - **Done when:** the contract is written down in `docs/tool-contract.md` from what the face tools, grouping, Immich
-  and NSFW really needed; all tools follow it; adding a new tool is described as a short checklist; the contract is
-  marked stable in `decisions.md`.
+  and the labeller really needed; all tools follow it; adding a new tool is described as a short checklist; the
+  contract is marked stable in `decisions.md`.
+
+### [ ] 6.3 A real second opinion for grouping
+
+Density and whispers work on the same distances and agreed on all but 2 of 1,073 faces: holding them against each
+other shows nothing. Boo's aim: find which model groups best ("google photos makes the most mistakes in grouping").
+
+- **Done when:** a grouping from a different source can be held against the present one in Verify and both get their
+  numbers from the named faces: at least one of (a) the same method on another embedding model (SFace from the YuNet
+  run; a third face model), (b) HDBSCAN as a Python tool. The 2004 names Boo gave are the measure.
+
+## Step 6b: before the big sets
+
+### [ ] 6.4 Scale: a hundred thousand faces
+
+Everything so far assumes a run of about a thousand faces. Boo: "we should prepare hundred thousands of photos and
+faces later". What breaks first, in this order:
+
+1. **Verify loads every face of a run at once.** Needs pages from the server (by group, by person, by "to do"),
+   and the filters and orders done by the server.
+2. **Counts per person** ("37 to check") are asked once per person by the app. Needs one question to the server,
+   answered from an index (pgvector) and kept up to date in the background.
+3. **Grouping compares every face with every other** (in memory, in one request). Needs neighbours from the pgvector
+   index, a job that runs in the background with progress, and grouping over several runs.
+4. **Results and Samples load every file of a sample** (pages of 1,000, all of them). Needs real paging.
+
+- **Done when:** a made-up run of 100,000 faces (test data, generated) opens in Verify in under two seconds, can be
+  grouped in the background, and "looks like" with its counts answers in under a second; the numbers are in
+  `status.md`.
+
+### [ ] 6.5 Verify over several runs
+
+Verify shows one run. With more folders of the same years there will be many runs, and a person is in all of them.
+
+- **Done when:** Verify can be opened on a sample or on "everything", taking the promoted run of each sample;
+  "Looks like", "Named" and the counts work across them.
+
+### [ ] 6.6 Video: a first step
+
+Boo, 2026-12-30: "we can think soon on the video support too". Not designed yet. What is known:
+
+- A finding can already carry a time span instead of a box (`{"time": [start, end]}`), and `tool.json` has
+  `reads: video`. Nothing else exists: no frames, no player, no thumbnails for video.
+- **To decide with Boo before coding:** which videos first (phone clips, old camera files); frames every N seconds
+  or scene changes; faces only, or labels too; how a face in a video is shown and judged (a still frame with a box
+  is the cheap way).
+- **Done when (first step):** the scan knows videos (length, size, a poster frame as thumbnail); a worker step cuts
+  frames with ffmpeg and gives them to the photo tools; findings carry the time; Results shows the frame with its
+  box and the time. Playing video in the app is not part of the first step.
 
 ## Step 7: the real machines
 
@@ -224,9 +284,8 @@ adapter needs Immich's current API read from its documentation first (it changes
 
 ## After this plan
 
-To be designed (Boo, 2026-12-30): **a person is in the photo although no face is seen** (from behind, covered).
-Tagged by hand; a model will hardly help. A kind of fact of its own ("this person is in this photo", with or
-without a box), not a face box. Until then such a person is simply not recorded.
+**A person in the photo with no face seen** (Boo, 2026-12-30) is built in its simplest form: a fact of the kind
+`present` about the whole photo, set by hand in Verify (A). Not yet used anywhere else (search, counts, views).
 
 Stage 3 of the vision: promote to the whole archive, speech and text tools (Hungarian first), one search over all
 text and all types. It gets its own plan when step 7 is done, from what was learned.

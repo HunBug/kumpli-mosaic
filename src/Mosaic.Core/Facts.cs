@@ -8,9 +8,13 @@ public static class FactKind
     /// <summary>"The face in this region is this person" (yes) or "is not this person" (no).</summary>
     public const string Person = "person";
 
-    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { Face, Person };
+    /// <summary>"This person is in this photo", although no face of theirs is seen (from behind, covered, far away).
+    /// About the whole photo; a region may say where. Tagged by hand: no tool finds it.</summary>
+    public const string Present = "present";
 
-    public static bool NeedsPerson(string kind) => kind == Person;
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal) { Face, Person, Present };
+
+    public static bool NeedsPerson(string kind) => kind is Person or Present;
     public static bool NeedsRegion(string kind) => kind is Face or Person;
 }
 

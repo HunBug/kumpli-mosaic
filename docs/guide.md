@@ -116,6 +116,29 @@ When a person has some named faces, the app can look for the rest.
 - **Click** a box on the photo: that face is the one in question. Then a number key, `P`, or `Y` / `N`.
 - **Ctrl+click** a box: the same, and the name box opens at once: type, `Enter`.
 
+## A person in the photo with no face seen
+
+For somebody who is in the photo from behind, covered or too far away: there is no face box to name.
+
+1. **Verify**, on any face of that photo. Press `A`.
+2. Type the name or pick it below, `Enter`. The name appears under "Also in this photo, no face seen".
+3. Wrong? Click the name: it is taken back.
+
+- Do not draw a face box on the back of a head to name it: that would count as a face.
+- A photo no tool found a face in cannot be reached this way yet.
+
+## Labels: what is seen of a body
+
+A tool that says what is seen in a photo and how far it goes. Nothing is hidden or blurred by it.
+
+1. **Runs**: tick `nudenet`, pick the sample, **Start**. It runs on this machine, on the CPU.
+2. **Results**, that run. Each box carries a label: "female breast, exposed", "belly, covered", "buttocks, exposed" …
+3. The corner of each photo shows its level: **none**, **mild**, **nude** or **explicit** (the highest of its boxes).
+4. The **Label** picker keeps only the photos with one label or one level, with how many there are.
+
+- The levels are ours, set on top of the model's labels: explicit = genitalia or anus exposed; nude = female breast or buttocks exposed; mild = those covered, a bare belly, a bare male chest; none = the rest.
+- The model is small and makes mistakes; nothing of it is verified yet. Faces are left to the face tools.
+
 ## Check the names you gave
 
 1. **Verify**, the **Named** picker: choose a person. Only the faces with that name are shown, with how many there are.

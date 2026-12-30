@@ -600,6 +600,31 @@ public class VerifyTests(PostgresFixture postgres)
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
         await UntilAsync(() => clicked.Person?.Person?.Name == "Bogi", "the name of the clicked face");
         Assert.Equal("Bogi", clicked.Caption);
+
+        // ---- A: somebody is in the photo with no face to be seen. A fact about the whole photo; a click takes it back. ----
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        var photoOf = verify.Current!.Asset.Id;
+        Assert.False(verify.HasPresent);
+        window.KeyPressQwerty(PhysicalKey.A, RawInputModifiers.None);
+        Assert.True(verify.ChoosingPresent);
+        window.KeyTextInput("Fanni");
+        await UntilAsync(() => verify.NameText == "Fanni", "the typed name");
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await UntilAsync(() => verify.Present.Count == 1, "the person who is also there");
+        Assert.Equal((true, false, ""), (verify.HasPresent, verify.ChoosingPresent, verify.NameText));
+        var also = (await FactsAsync(api, photoOf)).Single(fact => fact.Kind == "present");
+        Assert.Equal(("yes", "Fanni", null), (also.Answer, also.Person!.Name, also.Region));
+        // It belongs to the photo: gone on another photo, back on this one.
+        var elsewhere = verify.Rows.SelectMany(row => row.Tiles).First(tile => tile.Asset.Id != photoOf);
+        elsewhere.SelectCommand.Execute(null);
+        await UntilAsync(() => verify.Present.Count == 0, "another photo");
+        verify.Rows.SelectMany(row => row.Tiles).First(tile => tile.Asset.Id == photoOf).SelectCommand.Execute(null);
+        await UntilAsync(() => verify.Present.Count == 1, "the photo again");
+        await verify.RemovePresentCommand.ExecuteAsync(verify.Present[0]);
+        Assert.Empty(verify.Present);
+        Assert.DoesNotContain(await FactsAsync(api, photoOf), fact => fact.Kind == "present");
+        // Without a person such a fact is refused.
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await api.PostAsJsonAsync("/facts", new CreateFactRequest(photoOf, "present", "yes"))).StatusCode);
         window.Close();
     }
 

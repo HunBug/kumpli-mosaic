@@ -176,6 +176,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("Named: a person", "only the faces with that name, to check them; X on a wrong one"),
         new("Looks like: a person", "the faces without a name that look like that person, the likeliest first; Y it is they, N not they"),
         new("Ctrl+click a box", "that face, and the name box opens for it"),
+        new("A", "also in this photo: a person who is there with no face to be seen (from behind, covered); type or pick the name, Enter. Click the name to take it back"),
         new("Two faces in one box", "F (not a face), then drag a box on each face in the photo"),
         new("PgDn / PgUp", "next / previous group"),
         new("Shift+Enter in the name", "the name goes to the whole group (take the odd ones out first with N, I or their own name)"),
@@ -524,7 +525,63 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [NotifyPropertyChangedFor(nameof(NameHint))]
     public partial bool ChoosingAsked { get; set; }
 
-    public string NameHint => ChoosingAsked
+    /// <summary>The name box is open to say who else is in the photo with no face seen (A).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameHint))]
+    public partial bool ChoosingPresent { get; set; }
+
+    /// <summary>The persons said to be in the current photo with no face of theirs seen.</summary>
+    public ObservableCollection<FactDto> Present { get; } = [];
+
+    public bool HasPresent => Present.Count > 0;
+
+    private async Task ShowPresentAsync(FaceTileViewModel? tile)
+    {
+        var facts = new List<FactDto>();
+        try
+        {
+            if (tile is not null) facts = [.. (await client.FactsAsync(tile.Asset.Id)).Where(fact => fact is { Kind: FactKind.Present, Answer: FactAnswer.Yes })];
+        }
+        catch (MosaicApiException)
+        {
+            // Shown again with the next photo; the faces can be judged without it.
+        }
+        if (Current?.Asset.Id != tile?.Asset.Id) return;   // another photo by now
+        Present.Clear();
+        foreach (var fact in facts) Present.Add(fact);
+        OnPropertyChanged(nameof(HasPresent));
+    }
+
+    /// <summary>Enter in the name box after A: this person is in the photo, though no face of theirs is seen.</summary>
+    [RelayCommand]
+    private async Task AddPresentAsync()
+    {
+        ChoosingPresent = false;
+        if (Current is not { } tile) return;
+        await GuardAsync(async () =>
+        {
+            if (await MeantAsync(emptyTakesFirst: false) is not { } who) return;
+            NameText = "";
+            if (Present.Any(fact => fact.Person?.Id == who.Id)) return;
+            Present.Add(await client.AddFactAsync(new CreateFactRequest(tile.Asset.Id, FactKind.Present, FactAnswer.Yes, PersonId: who.Id)));
+            OnPropertyChanged(nameof(HasPresent));
+        });
+    }
+
+    /// <summary>A click on such a name: taken back.</summary>
+    [RelayCommand]
+    private async Task RemovePresentAsync(FactDto fact)
+    {
+        await GuardAsync(async () =>
+        {
+            await client.WithdrawFactAsync(fact.Id);
+            Present.Remove(fact);
+            OnPropertyChanged(nameof(HasPresent));
+        });
+    }
+
+    public string NameHint => ChoosingPresent ? "Who else is in this photo (no face seen)? Type or ↓ ↑, Enter"
+        : ChoosingAsked
         ? "Ask about whom? Type or ↓ ↑, Enter (empty: the first below)"
         : "Who is it? Press P, type or ↓ ↑, Enter (Shift+Enter: the whole group)";
 
@@ -673,6 +730,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         if (newValue is null) CurrentPicture = null;
         else if (oldValue?.Asset.Id != newValue.Asset.Id)
             CurrentPicture = pictures.GetAsync(newValue.Asset, ImageSize.View, problem => Error = problem);
+        if (oldValue?.Asset.Id != newValue?.Asset.Id) _ = ShowPresentAsync(newValue);
         ShowBoxes();
         OnPropertyChanged(nameof(CurrentRow));
         // A name is asked about for one group: on a face of another group the question is over.

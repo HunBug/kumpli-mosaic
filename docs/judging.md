@@ -18,7 +18,7 @@ Not judged at all (skipped) also counts for nothing, but it comes back in "To do
 
 - **The back of a head: not a face.** A face tool is for faces; a head seen from behind gives nothing to recognise
   a person by. Datasets with head boxes are a different task. If the person matters to you in that photo, that is
-  for a later kind of fact ("this person is in the photo"), not for a face box.
+  for the fact "this person is in the photo" (A in Verify), not for a face box.
 - **Seen from the side:** a face when an eye and the nose or mouth are there. Turned further away: ignore, or not a
   face when nothing of the face is left.
 - **Two boxes on one face:** Face for the better one, Not a face for the other. In the numbers the tool gets one

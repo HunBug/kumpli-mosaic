@@ -17,27 +17,23 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | 4.1 Scoring | Done for boxes, with "ignore". Right or wrong person waits for a tool that names faces |
 | 4.2 Second face tool | Done: YuNet + SFace. On 2004 (Boo's run 4): 1,449 faces, 346 that InsightFace does not have, many of them wrong |
 | 4.3 Compare | Done but for GPU memory in the table and differences in names. Judging goes through Verify (J) |
-| 5.1 Grouping | Built: two methods, groupings compared and scored, a face taken out of its group. Tried on the 2004 run for its numbers. **Boo has not tried it yet** |
-| 5.2 Promote and "who is this?" | Built: default tools, name suggestions, the run the views use (★). **Not tried by Boo** |
+| 5.1 Grouping | Built and **used by Boo on 2004** (nearly all important faces named). Ask about one name (Q), looks-like lists with counts, group progress, checking names, folder order |
+| 5.2 Promote and "who is this?" | Built: default tools, name suggestions sorted by likeness, the run the views use (★). The ★ not tried by Boo |
 | 5.3 Immich | Not started. What it needs on neolinux is there |
+| 6.1 Labels for what is seen of a body | Built: `tools/nudenet`, labels and levels in Results. **Not run on real photos yet** |
+| A person in a photo with no face | Built in its simplest form: fact kind `present`, set in Verify (A) |
+| Photos: zoom, move, lighten, close-up | Done, on every large photo |
 | Guide tab | Done: `docs/guide.md` shown in the app, by task |
 | neolinux as a runner, `scripts/up` | Done for development (decision 46). Not task 7.1: the centre is still the laptop |
 
 ## Next
 
-1. **Boo: try grouping and naming.** `scripts/up`, then the **Guide** tab: "Group faces and name people",
-   "Compare two groupings", "Show the results in the photos". Run 3 (InsightFace on 2004) has groupings already:
-   run 8 (all faces), runs 10 and 11 (density and whispers, faces from 3 % of the photo). Things to tell:
-   - Are the two big groups (381 and 163 faces) one person each, or mixed?
-   - Is X enough for taking faces out, or is something missing (move to another group, join groups)?
-   - Are the "looks like" guesses right once some people are named?
-2. **5.3 Immich** as a baseline: a session of its own. Read Immich's API documentation first.
-3. **A real second opinion for grouping.** Density and whispers agree on all but 2 faces here. More different:
-   the same method on another embedding model (YuNet's SFace run), or HDBSCAN as a Python tool.
-4. A third face detector, if YuNet stays this noisy: SCRFD at another size, or a YOLO face model.
-5. Small things: GPU memory in the Compare table; grouping settings in the app; the slider's value kept; joining
-   two groups; opening a photo no tool found a face in.
-6. Decisions 42 to 47, 49 to 57 in `docs/decisions.md` are the AI's and wait for a yes or no.
+1. **Boo: run the labeller.** `scripts/up` (it installs the new tool on first start), Runs: tick `nudenet`, start it
+   on the 2004 sample; then Results, the **Label** picker. Guide: "Labels: what is seen of a body".
+2. **6.4 Scale**, before the other 2004 folders and the big sets. Verify first (pages from the server).
+3. **6.3 A real second opinion for grouping**, measured on the names Boo gave on 2004.
+4. **5.3 Immich** as a baseline: a session of its own. Read Immich's API documentation first.
+5. **6.6 Video**: decide the open points with Boo first.
 
 ## What exists
 
@@ -121,3 +117,4 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | 2026-12-30 | Grouping: whispers as a second method, groupings compared and scored, X takes a face out. The run the views use (5.2). The Guide tab. 116 tests |
 | 2026-12-30 | Naming made quick: ask about one name (Q) and answer yes / not they / not a face / later; "not they" kept; names in the box sorted by likeness, picked with the arrows; "No name yet" filter. 117 tests |
 | 2026-12-30 | Checking names (Named picker), folder by folder order, two faces in one box. Photos zoom, move, go close-up and lighten. 120 tests |
+| 2026-12-30 | Looks-like lists with counts, group progress, Ctrl+click. NudeNet labeller and labels in Results. Fact kind `present`. Plan: 6.1 changed (no filter), 6.3 to 6.6 added. 122 tests |
