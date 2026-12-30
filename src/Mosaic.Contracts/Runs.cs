@@ -35,6 +35,14 @@ public sealed record RunDto(
     long Id, string Tool, string ToolVersion, long SampleId, string SampleName, string Kind, string State, DateTime CreatedAt,
     int Total, int Waiting, int Working, int Done, int Failed, int Findings, double? AverageMs, JsonElement Settings, string? Note);
 
+/// <summary>What a run is for. One run per kind of finding can be the one the views use.</summary>
+public static class RunKind
+{
+    public const string Experiment = "experiment";
+    /// <summary>The run the views show: its guesses fill in wherever a person has not said anything.</summary>
+    public const string Promoted = "promoted";
+}
+
 public static class RunState
 {
     public const string Running = "running";

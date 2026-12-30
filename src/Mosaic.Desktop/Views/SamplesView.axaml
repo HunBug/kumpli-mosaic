@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:controls="using:Mosaic.Desktop.Controls"
              xmlns:c="using:Mosaic.Contracts"
              x:Class="Mosaic.Desktop.Views.SamplesView"
              x:DataType="vm:SamplesViewModel"
@@ -98,7 +99,8 @@
                     </StackPanel>
                     <TextBlock Text="{Binding ViewedTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
-                <Image Source="{Binding ViewedPicture^}" Stretch="Uniform" Margin="10" />
+                <controls:BoxImage Source="{Binding ViewedPicture^}" Boxes="{Binding ViewedBoxes}" Margin="10"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
             </DockPanel>
         </Border>
     </Grid>

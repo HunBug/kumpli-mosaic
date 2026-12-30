@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:controls="using:Mosaic.Desktop.Controls"
+             x:Class="Mosaic.Desktop.Views.GuideView"
+             x:DataType="vm:GuideViewModel">
+    <Grid ColumnDefinitions="300,*" Margin="10">
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="What do you want to do?" FontSize="16" FontWeight="SemiBold" Margin="4,0,0,10" />
+            <ListBox ItemsSource="{Binding Topics}" SelectedItem="{Binding SelectedTopic}" Background="Transparent">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:GuideTopic"><TextBlock Text="{Binding Title}" TextWrapping="Wrap" /></DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </DockPanel>
+        <ScrollViewer Grid.Column="1" Margin="24,0,0,0" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel MaxWidth="820" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding SelectedTopic.Title}" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,14" />
+                <ItemsControl ItemsSource="{Binding SelectedTopic.Lines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:GuideLine">
+                            <Grid ColumnDefinitions="30,*" Margin="0,0,0,9">
+                                <TextBlock Text="{Binding Marker}" FontSize="14" FontWeight="SemiBold" Opacity="0.8" />
+                                <controls:GuideText Grid.Column="1" Parts="{Binding Parts}" FontSize="14" TextWrapping="Wrap" LineHeight="21" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -69,6 +69,8 @@
                     <Button Content="Stop" Command="{Binding StopCommand}" />
                     <Button Content="Resume" Command="{Binding ResumeCommand}" />
                     <Button Content="Try the failed ones again" Command="{Binding RetryFailedCommand}" />
+                    <Button Content="★ Use in the views (or stop using)" Command="{Binding PromoteCommand}"
+                            ToolTip.Tip="The run the views use: in Samples its guesses are shown wherever a person has not said anything. One run per kind of finding." />
                     <Button Content="Delete the run and what it found" Command="{Binding DeleteCommand}" />
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding Failures}" MaxHeight="140">

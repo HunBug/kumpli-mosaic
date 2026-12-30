@@ -4,7 +4,7 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-30): **111 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
@@ -17,31 +17,33 @@ Code exists and is tested (2026-12-30): **111 tests, all pass** (`scripts/dev te
 | 4.1 Scoring | Done for boxes, with "ignore". Right or wrong person waits for a tool that names faces |
 | 4.2 Second face tool | Done: YuNet + SFace. On 2004 (Boo's run 4): 1,449 faces, 346 that InsightFace does not have, many of them wrong |
 | 4.3 Compare | Done but for GPU memory in the table and differences in names. Judging goes through Verify (J) |
-| 5.1 Grouping | Built, tried on the 2004 run for its numbers (26 groups, the largest 387 faces). **Boo has not tried it yet** |
-| 5.2 Promote and "who is this?" | Partly: default tools; name suggestions from the named faces. **Not tried by Boo.** Promote is not built |
+| 5.1 Grouping | Built: two methods, groupings compared and scored, a face taken out of its group. Tried on the 2004 run for its numbers. **Boo has not tried it yet** |
+| 5.2 Promote and "who is this?" | Built: default tools, name suggestions, the run the views use (★). **Not tried by Boo** |
+| 5.3 Immich | Not started. What it needs on neolinux is there |
+| Guide tab | Done: `docs/guide.md` shown in the app, by task |
 | neolinux as a runner, `scripts/up` | Done for development (decision 46). Not task 7.1: the centre is still the laptop |
 
 ## Next
 
-1. **Boo: try grouping.** `scripts/up`, then Verify, run 3 (InsightFace on 2004). It is grouped already (run 8,
-   faces at most 0.5 apart); G groups again. Order "Group by group". Look through a group, take the odd ones out
-   (N, I, or their own name), then P, a name, **Shift+Enter**: the whole group gets the name. Things to tell:
-   - Are the two big groups (387 and 163 faces) one person each, or mixed?
-   - Is one person split over several groups? Joining groups is not built: name each with the same name.
-   - After the first names: under the name box the persons a face looks like come first (green, with the
-     distance). 1 to 9 takes a name, Shift+number for the whole group. Are the guesses right?
-   - In Runs, tick the tools you want by default and press "Keep as default".
-2. **The rest of 5.2**: a run marked as the one the views use, facts winning over it everywhere. **5.3**: Immich
-   as a baseline.
-3. A third face detector, if YuNet stays this noisy: SCRFD at another size, or a YOLO face model.
-4. Small things: GPU memory in the Compare table; grouping settings in the app; the slider's value kept.
-5. Decisions 42 to 47 and 49 to 53 in `docs/decisions.md` are the AI's and wait for a yes or no.
+1. **Boo: try grouping and naming.** `scripts/up`, then the **Guide** tab: "Group faces and name people",
+   "Compare two groupings", "Show the results in the photos". Run 3 (InsightFace on 2004) has groupings already:
+   run 8 (all faces), runs 10 and 11 (density and whispers, faces from 3 % of the photo). Things to tell:
+   - Are the two big groups (381 and 163 faces) one person each, or mixed?
+   - Is X enough for taking faces out, or is something missing (move to another group, join groups)?
+   - Are the "looks like" guesses right once some people are named?
+2. **5.3 Immich** as a baseline: a session of its own. Read Immich's API documentation first.
+3. **A real second opinion for grouping.** Density and whispers agree on all but 2 faces here. More different:
+   the same method on another embedding model (YuNet's SFace run), or HDBSCAN as a Python tool.
+4. A third face detector, if YuNet stays this noisy: SCRFD at another size, or a YOLO face model.
+5. Small things: GPU memory in the Compare table; grouping settings in the app; the slider's value kept; joining
+   two groups; opening a photo no tool found a face in.
+6. Decisions 42 to 47, 49 to 57 in `docs/decisions.md` are the AI's and wait for a yes or no.
 
 ## What exists
 
 - `Mosaic.Server`: `/health`, `/roots`, `/scans`, `/assets/{id}` (+ `/image?size=thumb|view|work`, `/original`,
-  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `group`, `compare/{other}`, `compare/{other}/review`),
-  `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`), `/findings/{id}/who`,
+  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `group`, `groupings`, `promote`, `demote`, `compare/{other}`, `compare/{other}/review`),
+  `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`), `/findings/{id}/who`, `/assets/{id}/seen`,
   `/settings/default-tools`. Six migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
 - `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
@@ -50,7 +52,9 @@ Code exists and is tested (2026-12-30): **111 tests, all pass** (`scripts/dev te
   boxes solid, open differences first; J opens Verify on them), Verify (the faces of a run, or the differences of
   two runs, as a grid of crops; face, not a face, ignore, name, skip and undo with the keys; an answer for the
   rest of a photo; the box in question lit on the photo; a missed or badly boxed face is drawn on the photo;
-  grouping, and a name for a whole group). Every screen lists its keys at the bottom. One slider hides small boxes.
+  grouping with two methods, groupings compared, a face taken out of its group, a name for a whole group, names
+  offered from the faces already named), Guide (how to do things, by task). Every screen lists its keys at the
+  bottom. One slider hides small boxes. Samples shows the faces of a large picture: facts, then the promoted run.
 - `scripts/up`: everything at once and stopped again; `scripts/tools-setup`: a machine's tools made ready;
   `dev/runners.local`: the other machines (now: neolinux).
 - `tools/insightface`: faces with box, score, five landmarks and a 512-number embedding.
@@ -77,7 +81,9 @@ Code exists and is tested (2026-12-30): **111 tests, all pass** (`scripts/dev te
 - Nothing is known to be broken.
 - Grouping compares every face with every other: fine for thousands, too slow and too large for the whole
   archive. It will need the pgvector index then.
-- The development database holds runs made while building: 5 and 6 (GPU checks), 8 (grouping of run 3).
+- The development database holds runs made while building: 5 and 6 (GPU checks), 8, 10 and 11 (groupings of run 3).
+- The mark "taken out of the group" (X) on a group that is not named yet lives only in the app: F5 or a restart
+  forgets it. Name the group in the same sitting.
 - A remote runner started by `scripts/up` gets every photo of a run over SSH from the laptop, which reads it from
   lara over sshfs: fine for a sample, the wrong way round for the whole archive (task 7.1).
 - `scripts/up` was tried without the desktop app (`--no-app`). With the app it has not been run yet.
@@ -112,3 +118,4 @@ Code exists and is tested (2026-12-30): **111 tests, all pass** (`scripts/dev te
 | 2026-12-30 | Boo's first try of Verify and Compare. Reworked: ignore, rest of a photo, differences judged in Verify, the box in question lit. `scripts/up`; neolinux as a GPU runner (82 ms a photo). 102 tests |
 | 2026-12-30 | Boo validated Verify and Compare: 3.2 ticked. Tips on every screen, the slider for the smallest face, task 5.1 built (grouping in the server, a name for a whole group). 109 tests |
 | 2026-12-30 | Part of 5.2: default tools kept on the server; "who is this?" suggestions with number keys. 111 tests |
+| 2026-12-30 | Grouping: whispers as a second method, groupings compared and scored, X takes a face out. The run the views use (5.2). The Guide tab. 116 tests |

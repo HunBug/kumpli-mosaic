@@ -109,6 +109,46 @@ public class ReviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task The_views_show_facts_first_and_the_guesses_of_the_run_they_use()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync("faces");
+        var client = app.CreateClient();
+        var run = await RunAsync(client);
+        var review = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review"))!;
+        var judged = review.Items[0].Asset.Id;
+        var left = review.Items.Single(i => i.Asset.Id == judged && i.Region.Box![0] < 0.5);
+        var right = review.Items.Single(i => i.Asset.Id == judged && i.Region.Box![0] > 0.5);
+        var other = review.Items.First(i => i.Asset.Id != judged).Asset.Id;
+        var person = await (await client.PostAsJsonAsync("/persons", new CreatePersonRequest("Lisa"))).Content.ReadFromJsonAsync<PersonDto>();
+        await AddAsync(client, new CreateFactRequest(judged, "face", "yes", FromFinding: left.FindingId, By: "boo"));
+        await AddAsync(client, new CreateFactRequest(judged, "person", "yes", FromFinding: left.FindingId, PersonId: person!.Id, By: "boo"));
+        await AddAsync(client, new CreateFactRequest(judged, "face", "no", FromFinding: right.FindingId, By: "boo"));
+
+        // No run is used in the views yet: only what a person confirmed is seen.
+        var seen = (await client.GetFromJsonAsync<List<ReviewItemDto>>($"/assets/{judged}/seen"))!;
+        Assert.Equal("Lisa", seen.Single().Person!.Person!.Name);
+        Assert.Empty((await client.GetFromJsonAsync<List<ReviewItemDto>>($"/assets/{other}/seen"))!);
+
+        // The run is the one the views use: its guesses fill in where nothing is said; what was rejected stays out.
+        var promoted = await (await client.PostAsync($"/runs/{run.Id}/promote", null)).Content.ReadFromJsonAsync<RunDto>();
+        Assert.Equal(RunKind.Promoted, promoted!.Kind);
+        Assert.Equal("Lisa", (await client.GetFromJsonAsync<List<ReviewItemDto>>($"/assets/{judged}/seen"))!.Single().Person!.Person!.Name);
+        var guesses = (await client.GetFromJsonAsync<List<ReviewItemDto>>($"/assets/{other}/seen"))!;
+        Assert.Equal(2, guesses.Count);
+        Assert.All(guesses, item => Assert.Null(item.Judgement));
+
+        // It cannot be deleted while it is used; a grouping cannot be used; taking it back makes it an experiment again.
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/runs/{run.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("/runs/999999/promote", null)).StatusCode);
+        var demoted = await (await client.PostAsync($"/runs/{run.Id}/demote", null)).Content.ReadFromJsonAsync<RunDto>();
+        Assert.Equal(RunKind.Experiment, demoted!.Kind);
+        Assert.Empty((await client.GetFromJsonAsync<List<ReviewItemDto>>($"/assets/{other}/seen"))!);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/runs/{run.Id}")).StatusCode);
+        Assert.Equal("Lisa", (await client.GetFromJsonAsync<List<ReviewItemDto>>($"/assets/{judged}/seen"))!.Single().Person!.Person!.Name);   // facts outlive the run
+    }
+
+    [Fact]
     public async Task A_crop_is_a_small_square_around_the_box_made_once()
     {
         await using var app = await MosaicApp.StartAsync(postgres);

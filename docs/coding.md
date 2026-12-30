@@ -145,3 +145,9 @@ Boo, 2026-12-30: "tips should appear on the screen, so I can learn these and don
 Every screen lists at the bottom of the window what can be done on it: each key and each mouse move that is not a
 plain button. They come from the screen's view model (`Tips` in `ViewModelBase`). A new key without its tip is not
 done; a test checks that every screen has tips and that they are shown.
+
+## The guide
+
+`docs/guide.md` is the Guide tab of the app (decision 58): one `##` heading per task, numbered steps, `- ` notes,
+keys in backticks. When a feature changes what Boo does, change its task there in the same commit. Keep it to
+steps; the why belongs in the other docs.

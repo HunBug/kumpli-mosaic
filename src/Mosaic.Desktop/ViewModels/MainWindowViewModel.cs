@@ -19,7 +19,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Verify = new VerifyViewModel(client, pictures, sizes);
         Places =
         [
-            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", Verify),
+            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", Verify), new("Guide", Guide),
         ];
         Current = Samples;
         // "Which of the two is right?" is answered in Verify, on exactly the differences Compare shows.
@@ -35,6 +35,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public ResultsViewModel Results { get; }
     public CompareViewModel Compare { get; }
     public VerifyViewModel Verify { get; }
+    public GuideViewModel Guide { get; } = new();
 
     /// <summary>The places of the lab. Only the ones that exist can be opened.</summary>
     public IReadOnlyList<PlaceItem> Places { get; }

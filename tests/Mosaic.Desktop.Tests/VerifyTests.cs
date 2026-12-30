@@ -385,6 +385,15 @@ public class VerifyTests(PostgresFixture postgres)
             var shown = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToHashSet();
             Assert.All(main.Current.Tips, tip => Assert.Contains(tip.Keys, shown));
         }
+        // ---- The Guide: tasks on the left, the steps of the picked one on the right, from docs/guide.md ----
+        Assert.Same(main.Guide, main.Current);                              // the last place opened above
+        Assert.Contains(main.Guide.Topics, topic => topic.Title == "Group faces and name people");
+        Assert.All(main.Guide.Topics, topic => Assert.NotEmpty(topic.Lines));
+        main.Guide.SelectedTopic = main.Guide.Topics.Single(topic => topic.Title == "Group faces and name people");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(main.Guide.SelectedTopic.Lines, line => line.IsStep && line.Parts.Any(part => part is { IsKey: true, Text: "Shift+Enter" }));
+        Screenshot(window, "guide");
+
         // Every key the Verify place answers to is among its tips.
         var keys = string.Join(" ", main.Verify.Tips.Select(tip => tip.Keys));
         Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "G", "X", "PgDn", "Shift+Enter", "1 … 9", "Slider", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));

@@ -155,21 +155,25 @@ differences in names.
 ### [ ] 5.1 Grouping as a tool
 
 **Built 2026-12-30, waiting for Boo to try it.** The server groups the faces of a run itself (decision 50: C#, not a
-Python tool, but stored as a run). In Verify: G groups, the faces are shown group by group, PgDn/PgUp step through
-the groups, Shift+Enter in the name gives the name to the whole group (one fact per face, one undo); the odd ones
-are taken out first with N, I or their own name. On the 2004 InsightFace run: 26 groups, 734 of 1,186 faces in one,
-sizes 387, 163, 29, 24, 24, 18, 15, then small; 0.3 seconds. Not built: joining two groups, settings in the app
-(the API takes them), grouping across runs or over the whole archive.
+Python tool, but stored as a run). Two methods: density (DBSCAN) and Chinese whispers. In Verify: G groups with the
+picked method, the faces are shown group by group, PgDn/PgUp step through the groups, X takes a face out of its
+group, Shift+Enter in the name gives the name to the rest (one fact per face, one undo). Two groupings can be held
+against each other (≠ marks the faces they put differently) and each gets numbers from the named faces. Small
+faces are left out of a grouping. On the 2004 InsightFace run, faces from 3 % of the photo: both methods give 25
+groups (381, 163, 29, 24, …) and put only 2 of 1,073 faces differently, so the second method is not yet a real
+second opinion there. Not built: joining two groups, settings in the app (the API takes them), grouping over
+several runs or the whole archive, a grouping from another embedding model held against this one.
 
 - **Done when:** a tool reads the embeddings of a run and writes "these faces belong together" findings; the Verify
   place offers a whole group to name or split at once; naming through a group writes one fact per face.
 
 ### [ ] 5.2 Promote and "who is this?"
 
-**Partly built 2026-12-30, not tried by Boo:** the default tools are set in Runs ("Keep as default") and kept on the
-server; for an unnamed face Verify offers the persons its named faces look like, nearest first, and a number key
-takes the name (Shift+number for the whole group). Left: marking a run as the one the views use, facts winning over
-that run in every view, deleting an experiment's derived files.
+**Built 2026-12-30, not tried by Boo:** the default tools are set in Runs ("Keep as default") and kept on the server;
+for an unnamed face Verify offers the persons its named faces look like, nearest first, and a number key takes the
+name; a run can be made "the run the views use" (★ in Runs), and the large picture in Samples then shows facts
+first and that run's guesses where nothing is said. Deleting an experiment removes its findings and no fact; there
+are no files per run to remove yet. Only Samples uses the promoted run so far: there is no other view yet.
 
 - **Done when:** a run can be marked as the one the views use for faces; the tools to run by default for a kind
   (Boo: "default face detectors") can be set, and Runs ticks them; for an unverified face the app suggests the
@@ -177,6 +181,10 @@ that run in every view, deleting an experiment's derived files.
   findings and derived files and no fact.
 
 ### [ ] 5.3 Immich as an engine
+
+**Not started.** Checked 2026-12-30: neolinux has Docker (Boo's user may use it), the archive is mounted there
+(`~/mnt/lara-archive-reader`), 80 GB are free. Frigate and Ollama run on the same machine and share the GPU. The
+adapter needs Immich's current API read from its documentation first (it changes between versions).
 
 - **Done when:** an adapter gives Immich a sample folder read-only, waits for it to finish, reads its faces and
   people through its API and stores them as findings of a run; the run can be scored and compared like any other;

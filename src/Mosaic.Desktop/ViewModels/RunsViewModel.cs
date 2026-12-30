@@ -11,7 +11,9 @@ namespace Mosaic.Desktop.ViewModels;
 /// <summary>One run as the list shows it.</summary>
 public sealed record RunRow(RunDto Run)
 {
-    public string Title => $"#{Run.Id}  {Run.Tool}  on  {Run.SampleName}";
+    public string Title => $"#{Run.Id}  {Run.Tool}  on  {Run.SampleName}" + (IsPromoted ? "  ★" : "");
+    public bool IsPromoted => Run.Kind == RunKind.Promoted;
+    public bool CanPromote => !IsPromoted && Run.Tool != BuiltInTool.GroupFaces;
     public double Progress => Run.Total == 0 ? 0 : 100.0 * (Run.Done + Run.Failed) / Run.Total;
     public string Numbers => string.Create(CultureInfo.InvariantCulture,
         $"{Run.State}   {Run.Done + Run.Failed} of {Run.Total}   {Run.Findings} found   {Run.Failed} failed") +
@@ -46,6 +48,7 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
     public override IReadOnlyList<Tip> Tips { get; } =
     [
         new("Tick tools", "one run is started per ticked tool, on the same sample"),
+        new("★ Use in the views", "the picked run's guesses are shown in Samples wherever nothing is verified; one run per kind; again to take it back"),
         new("Keep as default", "the ticked tools are ticked again the next time the app starts"),
         new("Click a run", "its failures and buttons (stop, resume, retry, delete)"),
     ];
@@ -253,6 +256,18 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
         {
             await client.DeleteRunAsync(row.Run.Id);
             SelectedRun = null;
+            await RefreshAsync();
+        });
+    }
+
+    /// <summary>"Use this run in the views": its guesses are shown wherever a person has not said anything. ★ marks it.</summary>
+    [RelayCommand]
+    private async Task PromoteAsync()
+    {
+        if (SelectedRun is not { } row) return;
+        await GuardAsync(async () =>
+        {
+            await client.PromoteRunAsync(row.Run.Id, !row.IsPromoted);
             await RefreshAsync();
         });
     }

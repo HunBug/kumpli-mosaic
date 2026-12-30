@@ -87,6 +87,13 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
     public async Task RunActionAsync(long id, string action, CancellationToken ct = default) =>
         await EnsureOkAsync(await SendAsync(() => http.PostAsync($"runs/{id}/{action}", null, ct)), ct);
 
+    /// <summary>Makes this run the one the views use (true), or takes that away from it (false).</summary>
+    public async Task PromoteRunAsync(long id, bool promote, CancellationToken ct = default) =>
+        await EnsureOkAsync(await SendAsync(() => http.PostAsync($"runs/{id}/{(promote ? "promote" : "demote")}", null, ct)), ct);
+
+    /// <summary>What the views show in a picture: facts first, then the guesses of the run the views use.</summary>
+    public Task<List<ReviewItemDto>> SeenAsync(long assetId, CancellationToken ct = default) => GetAsync<List<ReviewItemDto>>($"assets/{assetId}/seen", ct);
+
     public async Task DeleteRunAsync(long id, CancellationToken ct = default) =>
         await EnsureOkAsync(await SendAsync(() => http.DeleteAsync($"runs/{id}", ct)), ct);
 

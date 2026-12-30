@@ -14,4 +14,8 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The guide shown in the app is the file in docs: one text, two places to read it. -->
+    <EmbeddedResource Include="../../docs/guide.md" LogicalName="guide.md" />
+  </ItemGroup>
 </Project>

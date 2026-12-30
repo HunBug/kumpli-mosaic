@@ -1,0 +1,98 @@
+# Mosaic: how to do things
+
+This file is the Guide tab of the app. One `##` heading is one task. Keep it short: steps, not explanations.
+The keys of a screen are also listed at the bottom of that screen.
+
+## Start and stop
+
+1. In a terminal: `scripts/up`. It builds what changed, brings neolinux up to date, starts the database, the server, the runner on neolinux, and this app.
+2. To stop everything: close the app, or press `Ctrl+C` in that terminal.
+
+- No neolinux (switched off, not at home)? The script says so and runs the tools on the laptop instead, slower.
+- Something does not start: the logs are in `data/logs/` (`server.log`, `runner-neolinux.log`).
+- A screen looks stale: `F5` in Verify; the other screens ask again by themselves.
+
+## Find faces in photos
+
+1. **Samples**: pick a root and a folder, press Scan. Then make a sample of it (a sample is a fixed set of photos).
+2. **Runs**: tick one or more tools, pick the sample, press Start. Each ticked tool gets its own run.
+3. Watch it in **Runs**; look at the boxes in **Results**, also while it runs.
+
+- `insightface` is the strong one (uses the GPU of neolinux). `yunet` is fast and finds more, also more that is wrong.
+- Tick the tools you usually want and press **Keep as default**: they are ticked the next time.
+- A run can be stopped, resumed, and its failed files tried again. Deleting a run deletes what it found, never what you verified.
+
+## Compare two detectors
+
+1. Run both tools on the same sample (**Runs**, two ticks).
+2. **Compare**: the first and the second run. It shows the photos where they differ.
+3. Blue boxes: only the first has them. Pink: only the second. Amber: both.
+4. The **Smallest face** slider hides small boxes, so the differences that matter come first.
+5. Once you have judged some faces, the two lines at the top give each run its numbers: right, wrong, missed.
+
+- Precision: of what the tool found, how much was right. Recall: of the real faces, how many it found.
+- A click opens a photo large. `J` goes on to judging the differences.
+
+## Judge faces (Verify)
+
+1. **Verify**: pick a run. The faces come as small pictures; the photo of the current one is on the right, the box in question lit.
+2. Answer with one key: `Y` a face, `N` not a face, `I` ignore. It moves on by itself. `U` takes the last answer back.
+3. Say who it is: `P`, type a name, `Enter`. Or press the number of a name shown under the box (`1` to `9`).
+
+- **Face**: an eye and the nose or mouth can be seen, also when dark, blurred or half hidden.
+- **Not a face**: a hand, a lamp, a pattern; the back of a head; a second box on a face that has a better one.
+- **Ignore**: something is there but should not count: too small, too blurred, a poster. A tool gets neither a plus nor a minus, and it is not asked again.
+- The box is bad (half a face, far too big): drag the right box on the photo.
+- A face no tool found: drag a box around it on the photo.
+- Show **To do**, **Judged** or **All** with the first picker.
+
+## Judge only what two detectors disagree on
+
+1. In **Compare** pick the two runs and press `J` (from a large photo: it starts at that photo).
+2. Verify opens with only the differences, photo by photo: blue only the first run, pink only the second.
+3. `Y`: it is a face, so the other run missed it. `N`: not a face, so this run was wrong.
+4. A photo full of wrong boxes: `Shift+N`, none of the rest in this photo is a face.
+5. Back in **Compare** the judged boxes are solid, and "Open differences" shows what is left.
+
+## Crowds and small faces
+
+1. Move the **Smallest face** slider (Compare and Verify share it). Smaller boxes disappear from the lists. They stay unjudged and count for nothing.
+2. Order **Largest faces first**: the easy ones come first.
+3. In a crowd: judge the faces that matter, then `Shift+I`: the rest of this photo is ignored.
+
+- Nobody has to judge every dot. What is not judged is simply not counted.
+
+## Group faces and name people
+
+1. **Verify**, a run with faces. Set the **Smallest face** slider first (2 to 4 % is a good start): small faces are then left out of the grouping, they group badly.
+2. Pick the method (Density or Whispers) and press `G`. The faces are shown group by group, the largest group first, in a group the largest faces first.
+3. Look through a group. `PgDn` / `PgUp` go to the next / previous group.
+4. A face that does not belong: `X` takes it out of the group (`X` again puts it back). Something that is no face at all: `N`.
+5. Name the group: `P`, the name, `Shift+Enter`. Every face left in the group gets the name; for the ones taken out it is noted that they are not that person. One `U` takes all of it back.
+6. A face named by mistake later: go to it and press `X`: its name is taken back.
+
+- One person in two groups: give both groups the same name.
+- After the first names, the persons a face looks like are offered first under the name box (green, with a distance: small is alike). `1` takes the first, `Shift+1` for the whole group.
+
+## Compare two groupings
+
+1. Group once with **Density**, then pick **Whispers** and press `G` again. The older grouping is put beside the new one ("against").
+2. Faces the two put differently carry **≠**. Tick "Only where they differ" to see only those.
+3. The line under the summary gives each grouping its numbers once people are named: pairs right, wrongly joined, wrongly split.
+
+- **Wrongly joined** is the bad mistake: two different people under one name. **Wrongly split** only means more groups to name.
+- The grouping picked on the left is the one whose groups you name. Both stay, and can be deleted in **Runs** (`group-faces`).
+
+## Show the results in the photos
+
+1. **Runs**: pick the run you trust most and press **★ Use in the views**. One run per kind; press again to take it back.
+2. **Samples**: open a photo large. Solid green boxes are what you verified, with the name. Dashed boxes are that run's guesses where you have said nothing.
+
+- What you verified always wins over a run. What you rejected or ignored is not shown.
+- A run that is used in the views cannot be deleted until that is taken back.
+
+## The colours
+
+- Dashed: a tool's guess. Amber by default; with two runs blue is only the first, pink only the second.
+- Solid: said by a person. Green a face, red not a face, grey ignored.
+- White frame, the rest dimmed: the face in question.

@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mosaic.Contracts;
+using Mosaic.Desktop.Controls;
 using Mosaic.Desktop.Services;
 
 namespace Mosaic.Desktop.ViewModels;
@@ -75,8 +76,33 @@ public sealed partial class SamplesViewModel(MosaicClient client, PictureCache p
     [ObservableProperty]
     public partial Task<Bitmap?>? ViewedPicture { get; set; }
 
-    partial void OnViewedChanged(AssetTileViewModel? value) =>
+    /// <summary>The faces of the large picture: what a person said (solid, with the name), and where nobody
+    /// said anything the guesses of the run the views use (dashed).</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<BoxMark> ViewedBoxes { get; set; } = [];
+
+    partial void OnViewedChanged(AssetTileViewModel? value)
+    {
         ViewedPicture = value is null ? null : pictures.GetAsync(value.Asset, ImageSize.View, problem => Error = problem);
+        ViewedBoxes = [];
+        if (value is not null) _ = ShowSeenAsync(value);
+    }
+
+    private async Task ShowSeenAsync(AssetTileViewModel tile)
+    {
+        try
+        {
+            var seen = await client.SeenAsync(tile.Asset.Id);
+            if (!ReferenceEquals(Viewed, tile)) return;
+            ViewedBoxes = [.. seen.Where(item => item.Region.Box is { Count: 4 }).Select(item => new BoxMark(
+                item.Region.Box![0], item.Region.Box[1], item.Region.Box[2], item.Region.Box[3],
+                item.Person?.Person?.Name ?? (item.Judgement is null ? "?" : null), Verified: item.Judgement is not null))];
+        }
+        catch (MosaicApiException)
+        {
+            // The picture is still worth showing without its boxes.
+        }
+    }
 
     public string ViewedTitle => Viewed is { } tile
         ? $"{_tiles.IndexOf(tile) + 1} of {_tiles.Count}   {tile.Asset.FileName}   {tile.Caption} (from {tile.Asset.BestDateSource ?? "nothing"})"

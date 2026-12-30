@@ -54,6 +54,7 @@
                 <DataTemplate DataType="vm:ResultsViewModel"><views:ResultsView /></DataTemplate>
                 <DataTemplate DataType="vm:CompareViewModel"><views:CompareView /></DataTemplate>
                 <DataTemplate DataType="vm:VerifyViewModel"><views:VerifyView /></DataTemplate>
+                <DataTemplate DataType="vm:GuideViewModel"><views:GuideView /></DataTemplate>
             </ContentControl.DataTemplates>
         </ContentControl>
     </DockPanel>

@@ -276,11 +276,66 @@ public static class RunEndpoints
         app.MapDelete("/runs/{id:long}", async (long id, NpgsqlDataSource db, CancellationToken ct) =>
         {
             await using var conn = await db.OpenConnectionAsync(ct);
+            if (await conn.ExecuteScalarAsync<bool>(new CommandDefinition(
+                    "select exists (select 1 from run where id = @id and kind = 'promoted')", new { id }, cancellationToken: ct)))
+                return Endpoints.Problem(409, "This run is the one the views use. Take that away from it first.");
             // Groupings of a run are about its findings: they go with it.
             await conn.ExecuteAsync(new CommandDefinition(
                 "delete from run where tool = @tool and (settings->>'sourceRun')::bigint = @id", new { id, tool = BuiltInTool.GroupFaces }, cancellationToken: ct));
             var deleted = await conn.ExecuteAsync(new CommandDefinition("delete from run where id = @id", new { id }, cancellationToken: ct));
             return deleted == 0 ? Endpoints.Problem(404, "No such run.") : Results.NoContent();
+        });
+
+        // "Use this run in the views": one run per kind of finding. Another run that finds the same kind steps back.
+        app.MapPost("/runs/{id:long}/promote", async (long id, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            await using var tx = await conn.BeginTransactionAsync(ct);
+            var run = await conn.QuerySingleOrDefaultAsync<(string Tool, long Waiting)?>(new CommandDefinition("""
+                select tool, (select count(*) from run_item i where i.run_id = r.id and i.state in ('waiting', 'working')) from run r where id = @id
+                """, new { id }, tx, cancellationToken: ct));
+            if (run is not { } found) return Endpoints.Problem(404, "No such run.");
+            if (found.Tool == BuiltInTool.GroupFaces) return Endpoints.Problem(400, "A grouping cannot be the run the views use. Pick the run with the faces.");
+            await conn.ExecuteAsync(new CommandDefinition("""
+                update run o set kind = 'experiment'
+                 where o.kind = 'promoted' and o.id <> @id
+                   and exists (select 1 from finding a where a.run_id = o.id and a.kind in (select distinct kind from finding where run_id = @id))
+                """, new { id }, tx, cancellationToken: ct));
+            await conn.ExecuteAsync(new CommandDefinition("update run set kind = 'promoted' where id = @id", new { id }, tx, cancellationToken: ct));
+            await tx.CommitAsync(ct);
+            return Results.Ok((await conn.QuerySingleAsync<RunRow>(new CommandDefinition(RunSelect + " where r.id = @id", new { id }, cancellationToken: ct))).ToDto());
+        });
+
+        app.MapPost("/runs/{id:long}/demote", async (long id, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var changed = await conn.ExecuteAsync(new CommandDefinition("update run set kind = 'experiment' where id = @id", new { id }, cancellationToken: ct));
+            return changed == 0 ? Endpoints.Problem(404, "No such run.")
+                : Results.Ok((await conn.QuerySingleAsync<RunRow>(new CommandDefinition(RunSelect + " where r.id = @id", new { id }, cancellationToken: ct))).ToDto());
+        });
+
+        // What the views show in one picture: what a person said always comes first; where nobody said
+        // anything, the guesses of the run the views use. What a person rejected or ignored is not shown.
+        app.MapGet("/assets/{id:long}/seen", async (long id, string? kind, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
+        {
+            var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var asset = await conn.QuerySingleOrDefaultAsync<AssetDto>(new CommandDefinition($"""
+                select {Endpoints.AssetColumns} from asset a {Endpoints.BestDateJoin} where a.id = @id
+                """, new { id }, cancellationToken: ct));
+            if (asset is null) return Endpoints.Problem(404, "No such asset.");
+            var found = (await conn.QueryAsync<(long Id, string Region, double? Score)>(new CommandDefinition("""
+                select f.id, f.region::text, f.score::float8 from finding f
+                 where f.asset_id = @id and f.kind = @what and f.region ? 'box'
+                   and f.run_id = (select max(r.id) from run r join run_item i on i.run_id = r.id and i.asset_id = @id and i.state = 'done'
+                                    where r.kind = 'promoted' and exists (select 1 from finding x where x.run_id = r.id and x.kind = @what))
+                 order by f.id
+                """, new { id, what }, cancellationToken: ct)))
+                .Select(f => new Place(f.Id, JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!, f.Score))
+                .Where(place => Box.FromArray(place.Region.Box) is not null).ToList();
+            var current = await FactsWithBoxesAsync(facts, [id], ct);
+            return Results.Ok(HeldAgainstFacts(asset, found, current, what)
+                .Where(item => item.Judgement?.Answer is not (FactAnswer.No or FactAnswer.Ignore)).ToList());
         });
 
         app.MapGet("/runs/{id:long}/items", async (long id, string? state, NpgsqlDataSource db, CancellationToken ct) =>
