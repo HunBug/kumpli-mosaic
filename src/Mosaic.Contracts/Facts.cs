@@ -19,3 +19,8 @@ public sealed record FactDto(
     long? Replaces, JsonElement Source, string CreatedBy, DateTime CreatedAt, bool IsCurrent);
 
 public sealed record FactRestoreDto(int FilesRead, int LinesRead, int FactsAdded, int AlreadyThere, int PersonsAdded, int AssetsAddedAsUnknown);
+
+/// <summary>"This face looks like …": a person whose named faces are near it.</summary>
+/// <param name="Distance">Cosine distance to the nearest named face of that person: 0 the same, 1 unrelated.</param>
+/// <param name="Faces">How many named faces of the person there were to compare with.</param>
+public sealed record WhoDto(PersonDto Person, double Distance, int Faces);

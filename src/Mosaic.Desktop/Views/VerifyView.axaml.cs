@@ -65,6 +65,13 @@ public partial class VerifyView : UserControl
 
         e.Handled = true;
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        // A number takes the name with that number; with Shift for the whole group.
+        var digit = e.Key is >= Key.D1 and <= Key.D9 ? e.Key - Key.D0 : e.Key is >= Key.NumPad1 and <= Key.NumPad9 ? e.Key - Key.NumPad0 : 0;
+        if (digit > 0)
+        {
+            await viewModel.TakeCommand.ExecuteAsync((shift ? "g" : "") + digit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return;
+        }
         switch (e.Key)
         {
             case Key.Y or Key.Enter: await viewModel.ConfirmCommand.ExecuteAsync(null); break;

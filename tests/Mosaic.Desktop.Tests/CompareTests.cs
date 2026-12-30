@@ -89,6 +89,12 @@ public class CompareTests(PostgresFixture postgres)
         Assert.All(runs.Runs, row => Assert.Equal(("faces", 3), (row.Run.SampleName, row.Run.Total)));
         await runs.RefreshAsync();
         Assert.Equal([true, true], runs.Tools.Select(choice => choice.IsChecked));   // the ticks stay
+        // Kept as the default: another start of the app ticks the same tools.
+        await runs.KeepAsDefaultCommand.ExecuteAsync(null);
+        Assert.Equal("Default from now on: alpha, beta", runs.DefaultNote);
+        var nextTime = new RunsViewModel(client);
+        await nextTime.RefreshAsync();
+        Assert.Equal([true, true], nextTime.Tools.Select(choice => choice.IsChecked));
 
         // ---- Compare while nothing is done, then when all is ----
         main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Compare"));

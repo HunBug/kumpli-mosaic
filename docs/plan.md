@@ -166,6 +166,11 @@ sizes 387, 163, 29, 24, 24, 18, 15, then small; 0.3 seconds. Not built: joining 
 
 ### [ ] 5.2 Promote and "who is this?"
 
+**Partly built 2026-12-30, not tried by Boo:** the default tools are set in Runs ("Keep as default") and kept on the
+server; for an unnamed face Verify offers the persons its named faces look like, nearest first, and a number key
+takes the name (Shift+number for the whole group). Left: marking a run as the one the views use, facts winning over
+that run in every view, deleting an experiment's derived files.
+
 - **Done when:** a run can be marked as the one the views use for faces; the tools to run by default for a kind
   (Boo: "default face detectors") can be set, and Runs ticks them; for an unverified face the app suggests the
   nearest verified persons; facts always win over the promoted run in every view; deleting an experiment removes its

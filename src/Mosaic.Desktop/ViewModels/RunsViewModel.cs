@@ -46,6 +46,7 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
     public override IReadOnlyList<Tip> Tips { get; } =
     [
         new("Tick tools", "one run is started per ticked tool, on the same sample"),
+        new("Keep as default", "the ticked tools are ticked again the next time the app starts"),
         new("Click a run", "its failures and buttons (stop, resume, retry, delete)"),
     ];
 
@@ -93,6 +94,26 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
         }
     }
 
+    /// <summary>What was said about the default tools, when they were just set.</summary>
+    [ObservableProperty]
+    public partial string? DefaultNote { get; set; }
+
+    /// <summary>The tools ticked now become the ones ticked whenever the app starts.</summary>
+    [RelayCommand]
+    private async Task KeepAsDefaultAsync()
+    {
+        try
+        {
+            var names = Tools.Where(choice => choice.IsChecked).Select(choice => choice.Tool.Name).Distinct().ToList();
+            await client.SetDefaultToolsAsync(names);
+            DefaultNote = names.Count == 0 ? "No default tools now." : "Default from now on: " + string.Join(", ", names);
+        }
+        catch (MosaicApiException e)
+        {
+            Error = e.Message;
+        }
+    }
+
     public async Task RefreshAsync()
     {
         try
@@ -114,6 +135,12 @@ public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, 
             if (!Same(tools, [.. Tools.Select(choice => choice.Tool)]))
             {
                 var ticked = Tools.Where(choice => choice.IsChecked).Select(choice => (choice.Tool.Name, choice.Tool.Version)).ToHashSet();
+                // The first time, the ticks are the defaults kept on the server.
+                if (Tools.Count == 0)
+                {
+                    var defaults = (await client.DefaultToolsAsync()).ToHashSet();
+                    ticked = [.. tools.Where(tool => defaults.Contains(tool.Name)).Select(tool => (tool.Name, tool.Version))];
+                }
                 Tools.Clear();
                 foreach (var tool in tools) Tools.Add(new ToolChoice(tool) { IsChecked = ticked.Contains((tool.Name, tool.Version)) });
                 if (!Tools.Any(choice => choice.IsChecked) && Tools.FirstOrDefault() is { } first) first.IsChecked = true;

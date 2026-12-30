@@ -77,6 +77,15 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 
 public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
 
+/// <summary>A name on offer under the name box. Its number is the key that takes it.</summary>
+/// <param name="Distance">Set when it is a guess from the face itself ("looks like"): how far the nearest named face of that person is.</param>
+public sealed record NameSuggestion(int Number, PersonDto Person, double? Distance = null)
+{
+    public string Name => Person.Name;
+    public bool IsGuess => Distance is not null;
+    public string Text => Distance is { } d ? string.Create(CultureInfo.InvariantCulture, $"{Number}  {Name}  {d:0.00}") : $"{Number}  {Name}";
+}
+
 /// <summary>
 /// The Verify place: go through what a run found, or what two runs disagree on, and say what is true. Every
 /// answer is a fact; facts are only ever added, so "undo" and "change my mind" add facts too.
@@ -95,6 +104,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("↑ ↓", "a row up or down"),
         new("U / Z", "undo the last answer"),
         new("P / F2", "type a name; Enter takes the first name shown; Ctrl+Enter always a new person; Esc leaves"),
+        new("1 … 9", "the name with that number below the name box; first come the persons the face looks like"),
+        new("Shift+1 … 9", "that name for the whole group"),
         new("G", "group the faces of the run by who looks alike; then shown group by group"),
         new("PgDn / PgUp", "next / previous group"),
         new("Shift+Enter in the name", "the name goes to the whole group (take the odd ones out first with N, I or their own name)"),
@@ -212,17 +223,55 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
 
     /// <summary>Known persons that fit what is typed, best first. Enter takes the first.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<PersonDto> Suggestions { get; set; } = [];
+    public partial IReadOnlyList<NameSuggestion> Suggestions { get; set; } = [];
+
+    /// <summary>Who the current face looks like, from the faces already named. Asked for each face.</summary>
+    private List<WhoDto> _looksLike = [];
 
     partial void OnNameTextChanged(string value) => Suggest();
 
     private void Suggest()
     {
         var typed = NameText.Trim();
-        Suggestions = typed.Length == 0 ? [.. _persons.Take(8)]
-            : [.. _persons.Where(p => p.Name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase))
+        // Nothing typed: who the face looks like comes first, nearest first; then the known persons.
+        IEnumerable<(PersonDto Person, double? Distance)> offered = typed.Length == 0
+            ? _looksLike.Select(who => (who.Person, (double?)who.Distance))
+                .Concat(_persons.Where(p => _looksLike.All(who => who.Person.Id != p.Id)).Select(p => (p, (double?)null)))
+            : _persons.Where(p => p.Name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase))
                 .Concat(_persons.Where(p => !p.Name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase)
-                    && p.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase))).Take(8)];
+                    && p.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase))).Select(p => (p, (double?)null));
+        Suggestions = [.. offered.Take(9).Select((offer, i) => new NameSuggestion(i + 1, offer.Person, offer.Distance))];
+    }
+
+    /// <summary>Asks who the current face looks like. The answer is dropped when another face is current by then.</summary>
+    private async Task AskWhoAsync(FaceTileViewModel? tile)
+    {
+        _looksLike = [];
+        Suggest();
+        if (tile?.FindingId is not { } finding || tile.Person is not null || tile.IsDimmed) return;
+        try
+        {
+            var who = await client.WhoAsync(finding);
+            if (!ReferenceEquals(Current, tile)) return;
+            _looksLike = who;
+            Suggest();
+        }
+        catch (MosaicApiException)
+        {
+            // Only a hint: without it the names are simply offered as before.
+        }
+    }
+
+    /// <summary>A number key: the name with that number, for this face or (with Shift) for its whole group.</summary>
+    [RelayCommand]
+    private async Task TakeAsync(string key)
+    {
+        var group = key.StartsWith('g');
+        if (!int.TryParse(key.TrimStart('g'), CultureInfo.InvariantCulture, out var number) || number < 1 || number > Suggestions.Count) return;
+        var who = Suggestions[number - 1].Person;
+        if (Current is not { } tile) return;
+        if (group && tile.Group is not null) await GuardAsync(() => NameGroupAsAsync(tile, who));
+        else await GuardAsync(() => GiveNameAsync(tile, who));
     }
 
     partial void OnSelectedRunChanged(RunRow? value) => PickChanged();
@@ -272,6 +321,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             CurrentPicture = pictures.GetAsync(newValue.Asset, ImageSize.View, problem => Error = problem);
         ShowBoxes();
         OnPropertyChanged(nameof(CurrentRow));
+        _ = AskWhoAsync(newValue);
     }
 
     private bool BigEnough(FaceTileViewModel tile) => Sizes.Shows(tile.Region.Box!);
@@ -538,7 +588,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         await GuardAsync(async () =>
         {
             var who = _persons.FirstOrDefault(p => string.Equals(p.Name, typed, StringComparison.CurrentCultureIgnoreCase))
-                ?? Suggestions.FirstOrDefault();
+                ?? Suggestions.FirstOrDefault()?.Person;
             if (who is null)
             {
                 who = await client.CreatePersonAsync(typed);
@@ -566,36 +616,41 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         await GuardAsync(async () =>
         {
             var who = _persons.FirstOrDefault(p => string.Equals(p.Name, typed, StringComparison.CurrentCultureIgnoreCase))
-                ?? Suggestions.FirstOrDefault();
+                ?? Suggestions.FirstOrDefault()?.Person;
             if (who is null)
             {
                 who = await client.CreatePersonAsync(typed);
                 _persons = [.. _persons.Append(who).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
             }
-            var changes = new List<Change>();
-            try
-            {
-                foreach (var member in _shown.Where(other => other.Group == tile.Group && !other.IsDimmed && other.Person is null).ToList())
-                {
-                    long? judgement = null;
-                    if (!member.IsFace)
-                    {
-                        member.Judgement = await AddAsync(member, FactKind.Face, FactAnswer.Yes, null, member.Judgement?.Id);
-                        judgement = member.Judgement.Id;
-                    }
-                    member.Person = await AddAsync(member, FactKind.Person, FactAnswer.Yes, who.Id, null);
-                    changes.Add(new Change(member, judgement, member.Person.Id));
-                }
-            }
-            finally
-            {
-                if (changes.Count > 0) _done.Add(new Done(changes, false));
-            }
-            NameText = "";
-            ShowBoxes();
-            Count();
-            MoveGroup(1);
+            await NameGroupAsAsync(tile, who);
         });
+    }
+
+    private async Task NameGroupAsAsync(FaceTileViewModel tile, PersonDto who)
+    {
+        var changes = new List<Change>();
+        try
+        {
+            foreach (var member in _shown.Where(other => other.Group == tile.Group && !other.IsDimmed && other.Person is null).ToList())
+            {
+                long? judgement = null;
+                if (!member.IsFace)
+                {
+                    member.Judgement = await AddAsync(member, FactKind.Face, FactAnswer.Yes, null, member.Judgement?.Id);
+                    judgement = member.Judgement.Id;
+                }
+                member.Person = await AddAsync(member, FactKind.Person, FactAnswer.Yes, who.Id, null);
+                changes.Add(new Change(member, judgement, member.Person.Id));
+            }
+        }
+        finally
+        {
+            if (changes.Count > 0) _done.Add(new Done(changes, false));
+        }
+        NameText = "";
+        ShowBoxes();
+        Count();
+        MoveGroup(1);
     }
 
     /// <summary>Groups the faces of the run by how alike they are, and shows them group by group.</summary>

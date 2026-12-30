@@ -78,4 +78,47 @@ public class GroupingTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/runs/{run.Id}")).StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<List<RunDto>>("/runs"))!);
     }
+
+    [Fact]
+    public async Task Who_is_this_offers_the_persons_whose_named_faces_look_alike()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync("faces");
+        var client = app.CreateClient();
+        var run = await RunAsync(client);
+        var items = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review"))!.Items;
+        var lefts = items.Where(i => i.Region.Box![0] < 0.5).OrderBy(i => i.Asset.Id).ToList();
+        var rights = items.Where(i => i.Region.Box![0] > 0.5).OrderBy(i => i.Asset.Id).ToList();
+
+        // Nobody is named yet: nothing to offer.
+        Assert.Empty((await client.GetFromJsonAsync<List<WhoDto>>($"/findings/{lefts[1].FindingId}/who"))!);
+
+        var maa = await (await client.PostAsJsonAsync("/persons", new CreatePersonRequest("Maa"))).Content.ReadFromJsonAsync<PersonDto>();
+        var boo = await (await client.PostAsJsonAsync("/persons", new CreatePersonRequest("Boo"))).Content.ReadFromJsonAsync<PersonDto>();
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(lefts[0].Asset.Id, "person", "yes", FromFinding: lefts[0].FindingId, PersonId: maa!.Id, By: "boo"));
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(rights[0].Asset.Id, "person", "yes", FromFinding: rights[0].FindingId, PersonId: boo!.Id, By: "boo"));
+
+        // The same person in another picture: Maa, very near. Boo's one named face is far off and not offered.
+        var who = (await client.GetFromJsonAsync<List<WhoDto>>($"/findings/{lefts[1].FindingId}/who"))!.Single();
+        Assert.Equal(("Maa", 1), (who.Person.Name, who.Faces));
+        Assert.InRange(who.Distance, 0, 0.01);
+        // With a wider bar the far one is offered too, after the near one.
+        var wide = (await client.GetFromJsonAsync<List<WhoDto>>($"/findings/{lefts[1].FindingId}/who?maxDistance=2"))!;
+        Assert.Equal(["Maa", "Boo"], wide.Select(w => w.Person.Name));
+        // A face is never offered its own name as a guess.
+        Assert.DoesNotContain((await client.GetFromJsonAsync<List<WhoDto>>($"/findings/{lefts[0].FindingId}/who"))!, w => w.Person.Name == "Maa");
+        Assert.Empty((await client.GetFromJsonAsync<List<WhoDto>>("/findings/999999/who"))!);
+    }
+
+    [Fact]
+    public async Task The_default_tools_are_kept_on_the_server()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        var client = app.CreateClient();
+        Assert.Empty((await client.GetFromJsonAsync<List<string>>("/settings/default-tools"))!);
+        Assert.True((await client.PutAsJsonAsync("/settings/default-tools", new[] { "yunet", "insightface", "yunet", " " })).IsSuccessStatusCode);
+        Assert.Equal(["insightface", "yunet"], (await client.GetFromJsonAsync<List<string>>("/settings/default-tools"))!);
+        await client.PutAsJsonAsync("/settings/default-tools", new[] { "yunet" });
+        Assert.Equal(["yunet"], (await client.GetFromJsonAsync<List<string>>("/settings/default-tools"))!);
+    }
 }

@@ -314,6 +314,48 @@ public static class RunEndpoints
             return Results.Ok(new RunReviewDto(run.ToDto(), what, items, GroupRun: groupRun));
         });
 
+        // "Who is this?" For a face a tool found: the persons whose named faces look most like it. A named
+        // face is a finding whose place a person fact covers exactly (the fact was made from that finding).
+        // Only vectors of the same model are compared. A guess to offer, never written anywhere.
+        app.MapGet("/findings/{id:long}/who", async (long id, int? limit, double? maxDistance, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var rows = await conn.QueryAsync<(long Id, Guid Uid, string Name, string Kind, double Distance, int Faces)>(new CommandDefinition("""
+                select p.id, p.uid, p.name, p.kind, min(e.embedding <=> t.embedding)::float8, count(*)::int
+                  from finding_embedding t
+                  join finding_embedding e on e.model = t.model and e.dims = t.dims and e.finding_id <> t.finding_id
+                  join finding f on f.id = e.finding_id
+                  join fact k on k.asset_id = f.asset_id and k.kind = 'person' and k.answer = 'yes' and k.region = f.region
+                       and not exists (select 1 from fact n where n.replaces = k.id)
+                  join person p on p.id = k.person_id
+                 where t.finding_id = @id
+                 group by p.id, p.uid, p.name, p.kind
+                having min(e.embedding <=> t.embedding) <= @bar
+                 order by 5 limit @limit
+                """, new { id, limit = Math.Clamp(limit ?? 5, 1, 20), bar = maxDistance ?? 0.75 }, cancellationToken: ct));
+            return rows.Select(r => new WhoDto(new PersonDto(r.Id, r.Uid, r.Name, r.Kind), Math.Round(r.Distance, 4), r.Faces));
+        });
+
+        // The tools that are ticked by default when a run is started.
+        app.MapGet("/settings/default-tools", async (NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var value = await conn.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(
+                "select value::text from setting where key = 'default-tools'", cancellationToken: ct));
+            return value is null ? [] : JsonSerializer.Deserialize<List<string>>(value, Json) ?? [];
+        });
+
+        app.MapPut("/settings/default-tools", async (List<string> tools, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            var names = tools.Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name.Trim()).Distinct().Order(StringComparer.Ordinal).ToList();
+            await using var conn = await db.OpenConnectionAsync(ct);
+            await conn.ExecuteAsync(new CommandDefinition("""
+                insert into setting (key, value) values ('default-tools', @value::jsonb)
+                on conflict (key) do update set value = excluded.value, changed_at = now()
+                """, new { value = JsonSerializer.Serialize(names) }, cancellationToken: ct));
+            return Results.Ok(names);
+        });
+
         // Groups the faces of a run by their embeddings: "these belong together". The server does it itself
         // (it needs all faces at once, not one file), and stores the result as a run of its own.
         app.MapPost("/runs/{id:long}/group", async (long id, GroupRequest? request, NpgsqlDataSource db, CancellationToken ct) =>

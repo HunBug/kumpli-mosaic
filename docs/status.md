@@ -4,7 +4,7 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-30): **109 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-30): **111 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
@@ -18,6 +18,7 @@ Code exists and is tested (2026-12-30): **109 tests, all pass** (`scripts/dev te
 | 4.2 Second face tool | Done: YuNet + SFace. On 2004 (Boo's run 4): 1,449 faces, 346 that InsightFace does not have, many of them wrong |
 | 4.3 Compare | Done but for GPU memory in the table and differences in names. Judging goes through Verify (J) |
 | 5.1 Grouping | Built, tried on the 2004 run for its numbers (26 groups, the largest 387 faces). **Boo has not tried it yet** |
+| 5.2 Promote and "who is this?" | Partly: default tools; name suggestions from the named faces. **Not tried by Boo.** Promote is not built |
 | neolinux as a runner, `scripts/up` | Done for development (decision 46). Not task 7.1: the centre is still the laptop |
 
 ## Next
@@ -27,17 +28,21 @@ Code exists and is tested (2026-12-30): **109 tests, all pass** (`scripts/dev te
    (N, I, or their own name), then P, a name, **Shift+Enter**: the whole group gets the name. Things to tell:
    - Are the two big groups (387 and 163 faces) one person each, or mixed?
    - Is one person split over several groups? Joining groups is not built: name each with the same name.
-2. **5.2**: "who is this?" for a face from the verified persons; a run marked as the one the views use; default
-   tools per kind. **5.3**: Immich as a baseline.
+   - After the first names: under the name box the persons a face looks like come first (green, with the
+     distance). 1 to 9 takes a name, Shift+number for the whole group. Are the guesses right?
+   - In Runs, tick the tools you want by default and press "Keep as default".
+2. **The rest of 5.2**: a run marked as the one the views use, facts winning over it everywhere. **5.3**: Immich
+   as a baseline.
 3. A third face detector, if YuNet stays this noisy: SCRFD at another size, or a YOLO face model.
 4. Small things: GPU memory in the Compare table; grouping settings in the app; the slider's value kept.
-5. Decisions 42 to 47 and 49 to 51 in `docs/decisions.md` are the AI's and wait for a yes or no.
+5. Decisions 42 to 47 and 49 to 53 in `docs/decisions.md` are the AI's and wait for a yes or no.
 
 ## What exists
 
 - `Mosaic.Server`: `/health`, `/roots`, `/scans`, `/assets/{id}` (+ `/image?size=thumb|view|work`, `/original`,
   `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `group`, `compare/{other}`, `compare/{other}/review`),
-  `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Five migrations.
+  `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`), `/findings/{id}/who`,
+  `/settings/default-tools`. Six migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
 - `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
   retry, delete; several tools at once; the runners), Results (the sample's pictures with the run's boxes, also
@@ -106,3 +111,4 @@ Code exists and is tested (2026-12-30): **109 tests, all pass** (`scripts/dev te
 | 2026-12-30 | Task 4.1 for boxes: `/runs/{id}/score`, the scores in Compare. 98 tests |
 | 2026-12-30 | Boo's first try of Verify and Compare. Reworked: ignore, rest of a photo, differences judged in Verify, the box in question lit. `scripts/up`; neolinux as a GPU runner (82 ms a photo). 102 tests |
 | 2026-12-30 | Boo validated Verify and Compare: 3.2 ticked. Tips on every screen, the slider for the smallest face, task 5.1 built (grouping in the server, a name for a whole group). 109 tests |
+| 2026-12-30 | Part of 5.2: default tools kept on the server; "who is this?" suggestions with number keys. 111 tests |

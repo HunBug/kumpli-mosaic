@@ -324,10 +324,24 @@ public class VerifyTests(PostgresFixture postgres)
         Assert.Same(tiles[0], verify.Current);
         window.KeyPressQwerty(PhysicalKey.PageDown, RawInputModifiers.None);
         Assert.Same(tiles[3], verify.Current);
+        // A stranger looks like nobody: the known names are offered, but not as a guess.
+        await UntilAsync(() => verify.Suggestions.Count == 1, "the names on offer");
+        Assert.Equal(("1  Maa", false), (verify.Suggestions[0].Text, verify.Suggestions[0].IsGuess));
         await verify.UndoCommand.ExecuteAsync(null);
         Assert.All(tiles.Take(2), tile => Assert.True(tile.IsGuess && tile.Person is null));
         Assert.Empty(await FactsAsync(api, tiles[0].Asset.Id));
         Assert.True(tiles[2].IsNotFace);                                    // the earlier answer is not touched
+
+        // ---- "Who is this?": one face named, the next one of the same person is offered that name; 1 takes it ----
+        tiles[0].SelectCommand.Execute(null);
+        verify.NameText = "Maa";
+        await verify.NameCommand.ExecuteAsync(null);
+        Assert.Same(tiles[1], verify.Current);
+        await UntilAsync(() => verify.Suggestions.FirstOrDefault()?.IsGuess == true, "the guess who it is");
+        Assert.Equal("1  Maa  0.00", verify.Suggestions[0].Text);
+        window.KeyPressQwerty(PhysicalKey.Digit1, RawInputModifiers.None);
+        await UntilAsync(() => tiles[1].Person is not null, "the name taken with a number");
+        Assert.Equal(("Maa", true), (tiles[1].Caption, tiles[1].IsFace));
         window.Close();
     }
 
@@ -351,7 +365,7 @@ public class VerifyTests(PostgresFixture postgres)
         }
         // Every key the Verify place answers to is among its tips.
         var keys = string.Join(" ", main.Verify.Tips.Select(tip => tip.Keys));
-        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "G", "PgDn", "Shift+Enter", "Slider", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
+        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "G", "PgDn", "Shift+Enter", "1 … 9", "Slider", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
         Screenshot(window, "tips");
         window.Close();
     }
