@@ -19,10 +19,11 @@ public static class Grouping
     /// </summary>
     /// <param name="vectors">Of one model, each of length 1 (normalised), as the tools give them.</param>
     /// <returns>For each vector its group, 0 for the largest group, or <see cref="Alone"/>.</returns>
-    public static int[] ByDensity(IReadOnlyList<float[]> vectors, double maxDistance, int minSize)
+    /// <param name="exactUpTo">Up to this many vectors every pair is compared; above it see <see cref="NeighboursByCells"/>.</param>
+    public static int[] ByDensity(IReadOnlyList<float[]> vectors, double maxDistance, int minSize, int exactUpTo = ExactUpTo)
     {
         var count = vectors.Count;
-        var near = Neighbours(vectors, maxDistance);
+        var near = Neighbours(vectors, maxDistance, exactUpTo);
         var group = Enumerable.Repeat(Alone, count).ToArray();
         var seen = new bool[count];
         var groups = 0;
@@ -54,10 +55,10 @@ public static class Grouping
     /// density grouping would run the two people together. (The method dlib uses for faces.)
     /// </summary>
     /// <param name="minSize">Groups smaller than this are dropped: their faces are <see cref="Alone"/>.</param>
-    public static int[] ByWhispers(IReadOnlyList<float[]> vectors, double maxDistance, int minSize, int rounds = 30)
+    public static int[] ByWhispers(IReadOnlyList<float[]> vectors, double maxDistance, int minSize, int rounds = 30, int exactUpTo = ExactUpTo)
     {
         var count = vectors.Count;
-        var near = Neighbours(vectors, maxDistance);
+        var near = Neighbours(vectors, maxDistance, exactUpTo);
         var label = Enumerable.Range(0, count).ToArray();
         // The same order every time, so the same faces give the same groups.
         var random = new Random(20041229);
@@ -83,8 +84,126 @@ public static class Grouping
         return Numbered(label, minSize);
     }
 
+    /// <summary>
+    /// For each of some named sets of vectors (the named faces of a person): how many of the open vectors are
+    /// within the distance of at least one vector of the set.
+    /// </summary>
+    /// <param name="sets">For each named vector the set it belongs to, 0 … <paramref name="setCount"/> - 1.</param>
+    /// <param name="skip">Tells for an open vector and a set that the pair must not be counted ("not that person").</param>
+    public static int[] CountNear(IReadOnlyList<float[]> open, IReadOnlyList<float[]> named, IReadOnlyList<int> sets, int setCount,
+        double maxDistance, Func<int, int, bool>? skip = null)
+    {
+        var floor = (float)(1 - maxDistance);
+        var counts = new int[setCount];
+        Parallel.For(0, open.Count, () => (Counts: new int[setCount], Near: new bool[setCount]), (o, _, local) =>
+        {
+            Array.Clear(local.Near);
+            for (var n = 0; n < named.Count; n++)
+                if (!local.Near[sets[n]] && Dot(open[o], named[n]) >= floor) local.Near[sets[n]] = true;
+            for (var s = 0; s < setCount; s++)
+                if (local.Near[s] && skip?.Invoke(o, s) != true) local.Counts[s]++;
+            return local;
+        }, local =>
+        {
+            lock (counts)
+                for (var s = 0; s < setCount; s++) counts[s] += local.Counts[s];
+        });
+        return counts;
+    }
+
+    /// <summary>Up to this many vectors every one is compared with every other (exact). The work grows with the
+    /// square of the number: 20,000 take seconds, 100,000 would take many minutes.</summary>
+    public const int ExactUpTo = 20_000;
+
+    private static List<(int Other, float Likeness)>[] Neighbours(IReadOnlyList<float[]> vectors, double maxDistance, int exactUpTo) =>
+        vectors.Count <= exactUpTo ? NeighboursExact(vectors, maxDistance) : NeighboursByCells(vectors, maxDistance);
+
+    /// <summary>
+    /// The neighbours of many vectors, without comparing every pair. The vectors are sorted into cells (about
+    /// the square root of their number, found by a few rounds of k-means on a part of them); a vector is then
+    /// only compared with the vectors of the few cells nearest to it. Nearly all neighbours are found, not
+    /// surely all: two faces near each other but at the border of far-apart cells can be missed. For groups,
+    /// which hang together through many neighbours, that changes little.
+    /// </summary>
+    /// <param name="probes">How many of the nearest cells are looked into. More finds more and takes longer.</param>
+    public static List<(int Other, float Likeness)>[] NeighboursByCells(IReadOnlyList<float[]> vectors, double maxDistance, int probes = 12)
+    {
+        var count = vectors.Count;
+        var floor = (float)(1 - maxDistance);
+        var cells = Math.Clamp((int)Math.Sqrt(count), 1, 4096);
+        probes = Math.Min(probes, cells);
+        var dims = count == 0 ? 0 : vectors[0].Length;
+
+        // The centres of the cells: start from vectors spread evenly over the list, then a few rounds of
+        // "every vector to its nearest centre, every centre to the middle of its vectors", on a part of the vectors.
+        var learnFrom = Enumerable.Range(0, Math.Min(count, cells * 40)).Select(i => (int)((long)i * count / Math.Min(count, cells * 40))).ToArray();
+        var centres = Enumerable.Range(0, cells).Select(c => (float[])vectors[learnFrom[(int)((long)c * learnFrom.Length / cells)]].Clone()).ToArray();
+        var home = new int[learnFrom.Length];
+        for (var round = 0; round < 5; round++)
+        {
+            Parallel.For(0, learnFrom.Length, i =>
+            {
+                var (best, bestLikeness) = (0, float.MinValue);
+                for (var c = 0; c < cells; c++)
+                {
+                    var likeness = Dot(vectors[learnFrom[i]], centres[c]);
+                    if (likeness > bestLikeness) (best, bestLikeness) = (c, likeness);
+                }
+                home[i] = best;
+            });
+            var sums = Enumerable.Range(0, cells).Select(_ => new float[dims]).ToArray();
+            for (var i = 0; i < learnFrom.Length; i++)
+            {
+                var (sum, vector) = (sums[home[i]], vectors[learnFrom[i]]);
+                for (var d = 0; d < dims; d++) sum[d] += vector[d];
+            }
+            for (var c = 0; c < cells; c++)
+            {
+                var length = MathF.Sqrt(Dot(sums[c], sums[c]));
+                if (length <= 0) continue;   // an empty cell keeps its centre
+                for (var d = 0; d < dims; d++) centres[c][d] = sums[c][d] / length;
+            }
+        }
+
+        // Every vector: its nearest cells, the nearest first. It lives in the first.
+        var nearest = new int[count][];
+        Parallel.For(0, count, a =>
+        {
+            var likeness = new float[cells];
+            for (var c = 0; c < cells; c++) likeness[c] = Dot(vectors[a], centres[c]);
+            nearest[a] = [.. Enumerable.Range(0, cells).OrderByDescending(c => likeness[c]).Take(probes)];
+        });
+        var members = Enumerable.Range(0, cells).Select(_ => new List<int>()).ToArray();
+        for (var a = 0; a < count; a++) members[nearest[a][0]].Add(a);
+
+        var found = new List<(int, float)>[count];
+        Parallel.For(0, count, a =>
+        {
+            var list = new List<(int, float)>();
+            foreach (var cell in nearest[a])
+                foreach (var b in members[cell])
+                {
+                    if (a == b) continue;
+                    var likeness = Dot(vectors[a], vectors[b]);
+                    if (likeness >= floor) list.Add((b, likeness));
+                }
+            found[a] = list;
+        });
+        // "a is near b" must also mean "b is near a": a may have looked into b's cell and b not into a's.
+        var back = Enumerable.Range(0, count).Select(_ => new List<(int, float)>()).ToArray();
+        for (var a = 0; a < count; a++)
+            foreach (var (b, likeness) in found[a]) back[b].Add((a, likeness));
+        Parallel.For(0, count, a =>
+        {
+            if (back[a].Count == 0) return;
+            var have = found[a].Select(n => n.Item1).ToHashSet();
+            found[a].AddRange(back[a].Where(n => have.Add(n.Item1)));
+        });
+        return found;
+    }
+
     /// <summary>For each vector the others within the distance, with how alike they are (cosine similarity).</summary>
-    private static List<(int Other, float Likeness)>[] Neighbours(IReadOnlyList<float[]> vectors, double maxDistance)
+    private static List<(int Other, float Likeness)>[] NeighboursExact(IReadOnlyList<float[]> vectors, double maxDistance)
     {
         var count = vectors.Count;
         var near = new List<(int, float)>[count];

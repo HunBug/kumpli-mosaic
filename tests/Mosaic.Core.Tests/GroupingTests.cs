@@ -93,4 +93,32 @@ public class GroupingTests
         Assert.Equal((1 / 3.0, 0.25), (score.Precision, score.Recall));
         Assert.Null(Grouping.Score([], []).Precision);
     }
+
+    [Fact]
+    public void Many_vectors_are_grouped_through_cells_and_give_the_same_groups_as_comparing_every_pair()
+    {
+        // 40 people, 60 faces each, in 64 dimensions: a point for the person, noise for the face.
+        var random = new Random(3);
+        float[] Unit(Func<int, double> value)
+        {
+            var v = Enumerable.Range(0, 64).Select(i => (float)value(i)).ToArray();
+            var length = MathF.Sqrt(v.Sum(x => x * x));
+            return [.. v.Select(x => x / length)];
+        }
+        var people = Enumerable.Range(0, 40).Select(_ => Unit(_ => random.NextDouble() * 2 - 1)).ToArray();
+        var faces = Enumerable.Range(0, 2400).Select(n => Unit(i => people[n % 40][i] + (random.NextDouble() * 2 - 1) * 0.12)).ToList();
+
+        var exact = Grouping.ByDensity(faces, 0.35, 3);
+        var cells = Grouping.ByDensity(faces, 0.35, 3, exactUpTo: 0);
+        Assert.Equal(40, exact.Distinct().Count());
+        Assert.All(Enumerable.Range(0, 2400), n => Assert.Equal(exact[n % 40], exact[n]));   // one group a person
+        Assert.Equal(exact, cells);
+        Assert.Equal(Grouping.ByWhispers(faces, 0.35, 3), Grouping.ByWhispers(faces, 0.35, 3, exactUpTo: 0));
+
+        // Nearly every pair of neighbours is found, and every one found is found from both sides.
+        var near = Grouping.NeighboursByCells(faces, 0.35);
+        var pairs = near.Sum(list => list.Count);
+        Assert.InRange(pairs, 2400 * 59 * 0.98, 2400 * 59);
+        Assert.All(Enumerable.Range(0, 2400), a => Assert.All(near[a], n => Assert.Contains(near[n.Other], back => back.Other == a)));
+    }
 }

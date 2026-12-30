@@ -74,6 +74,10 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
     public Task<List<LooksLikeDto>> LooksLikeAsync(long runId, long personId, CancellationToken ct = default) =>
         GetAsync<List<LooksLikeDto>>($"runs/{runId}/looks-like/{personId}", ct);
 
+    /// <summary>For every person: how many faces of the run look like them and still wait. One question for all.</summary>
+    public Task<List<OpenCountDto>> OpenCountsAsync(long runId, double minSize, CancellationToken ct = default) =>
+        GetAsync<List<OpenCountDto>>(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"runs/{runId}/looks-like?minSize={minSize}"), ct);
+
     /// <summary>"Who is this?": every person with named faces, the one this finding looks most like first.</summary>
     public Task<List<WhoDto>> WhoAsync(long findingId, CancellationToken ct = default) =>
         GetAsync<List<WhoDto>>($"findings/{findingId}/who?limit=200&maxDistance=2", ct);

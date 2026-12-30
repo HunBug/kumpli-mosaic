@@ -229,20 +229,36 @@ other shows nothing. Boo's aim: find which model groups best ("google photos mak
 
 ### [ ] 6.4 Scale: a hundred thousand faces
 
-Everything so far assumes a run of about a thousand faces. Boo: "we should prepare hundred thousands of photos and
-faces later". What breaks first, in this order:
+Everything before this assumed a run of about a thousand faces. Boo: "we should prepare hundred thousands of photos
+and faces later".
 
-1. **Verify loads every face of a run at once.** Needs pages from the server (by group, by person, by "to do"),
-   and the filters and orders done by the server.
-2. **Counts per person** ("37 to check") are asked once per person by the app. Needs one question to the server,
-   answered from an index (pgvector) and kept up to date in the background.
-3. **Grouping compares every face with every other** (in memory, in one request). Needs neighbours from the pgvector
-   index, a job that runs in the background with progress, and grouping over several runs.
-4. **Results and Samples load every file of a sample** (pages of 1,000, all of them). Needs real paging.
+**First round done 2026-12-30**, measured on a made-up run of 100,000 faces (20,000 photos, 333 people, 2 % named,
+128 numbers a face; `MOSAIC_SCALE_FACES=100000 scripts/dev test`, numbers in `status.md`):
 
-- **Done when:** a made-up run of 100,000 faces (test data, generated) opens in Verify in under two seconds, can be
-  grouped in the background, and "looks like" with its counts answers in under a second; the numbers are in
-  `status.md`.
+- Verify opens with every face loaded in about 2.5 s; a step to the next face costs the same as with a thousand.
+- The server can give a review in pages (what to show, order, smallest size, person, group, limit and offset, with
+  the numbers of the whole run): a page takes about a second. **The app does not use pages yet**; it still loads
+  everything, which works at this size.
+- "Looks like one person": 0.2 s. The counts for every person: one question, about 10 s, in the background.
+- Grouping: every pair is compared up to 20,000 faces; above that the faces are sorted into cells and only near
+  cells are compared (nearly all neighbours, not surely all). 100,000 faces: about 30 s, in one request.
+- Indexes for the questions asked most (migrations 0007, 0008). The app asks "who is this?" only for a face it
+  stays on.
+
+**Left:**
+
+1. Real embeddings have 512 numbers, not 128: grouping and the counts will take about four times as long. Vectors
+   travel as text between database and server; as bytes they would load much faster.
+2. Grouping as a job in the background with progress, instead of one long request (the app's requests give up
+   after 100 s). Grouping over several runs.
+3. The app on pages: needed from a few hundred thousand faces, or when the laptop is far from the server (42 MB
+   for 100,000 faces).
+4. Results and Samples load every file of a sample (pages of 1,000, all of them).
+5. A screen frame takes longer with a very long list (about 35 ms against 15): find out why.
+
+- **Done when:** the points above are done or shown not to matter on a real big run; a made-up run of 100,000 faces
+  with 512 numbers a face opens in Verify in under three seconds, groups in the background, and "looks like" with
+  its counts answers in seconds; the numbers are in `status.md`.
 
 ### [ ] 6.5 Verify over several runs
 

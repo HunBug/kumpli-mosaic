@@ -23,14 +23,34 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | 6.1 Labels for what is seen of a body | Built: `tools/nudenet`, labels and levels in Results. **Not run on real photos yet** |
 | A person in a photo with no face | Built in its simplest form: fact kind `present`, set in Verify (A) |
 | Photos: zoom, move, lighten, close-up | Done, on every large photo |
+| 6.4 Scale | First round done: measured at 100,000 made-up faces, the slow spots fixed (table below). The app still loads a whole run |
 | Guide tab | Done: `docs/guide.md` shown in the app, by task |
 | neolinux as a runner, `scripts/up` | Done for development (decision 46). Not task 7.1: the centre is still the laptop |
+
+## Numbers at 100,000 faces (made up, 2026-12-30, on the laptop)
+
+20,000 photos, 333 people, 2 % of the faces named, 128 numbers a face. Before / after this round where it changed.
+
+| What | Time |
+|---|---|
+| Server: the whole review (42 MB) | 1.3 to 1.9 s |
+| Server: one page of 200, filtered and ordered | 0.6 to 1.0 s |
+| Server: looks like one person (1,251 faces) | 0.15 s |
+| Server: faces waiting, for every person | 170 s → 10 s |
+| Server: who is this, one face | 0.05 s |
+| Server: a fact added | 0.01 s |
+| Server: score of the run | 0.5 s |
+| Server: grouping (density) | not feasible (20,000 took 18 s, growing with the square) → 30 s |
+| App: open Verify, every face laid out | 2.5 s |
+| App: a step to the next face, the view model alone | 5 ms → 0.3 ms |
+| App: a step with the screen brought up to date | about 35 ms (with 1,000 faces: 15 to 30 ms) |
+| App: order or filter changed | 0.1 s |
 
 ## Next
 
 1. **Boo: run the labeller.** `scripts/up` (it installs the new tool on first start), Runs: tick `nudenet`, start it
    on the 2004 sample; then Results, the **Label** picker. Guide: "Labels: what is seen of a body".
-2. **6.4 Scale**, before the other 2004 folders and the big sets. Verify first (pages from the server).
+2. **6.4 Scale, what is left**: real vector length (512), grouping as a background job, then the app on pages.
 3. **6.3 A real second opinion for grouping**, measured on the names Boo gave on 2004.
 4. **5.3 Immich** as a baseline: a session of its own. Read Immich's API documentation first.
 5. **6.6 Video**: decide the open points with Boo first.
@@ -118,3 +138,4 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | 2026-12-30 | Naming made quick: ask about one name (Q) and answer yes / not they / not a face / later; "not they" kept; names in the box sorted by likeness, picked with the arrows; "No name yet" filter. 117 tests |
 | 2026-12-30 | Checking names (Named picker), folder by folder order, two faces in one box. Photos zoom, move, go close-up and lighten. 120 tests |
 | 2026-12-30 | Looks-like lists with counts, group progress, Ctrl+click. NudeNet labeller and labels in Results. Fact kind `present`. Plan: 6.1 changed (no filter), 6.3 to 6.6 added. 122 tests |
+| 2026-12-30 | 6.4 first round: scale test with made-up faces, review in pages on the server, counts in one question, grouping through cells above 20,000 faces, indexes, steps in Verify independent of the size. Licence limits written down. 125 tests |

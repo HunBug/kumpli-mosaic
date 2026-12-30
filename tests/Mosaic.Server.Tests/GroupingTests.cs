@@ -143,6 +143,32 @@ public class GroupingTests(PostgresFixture postgres)
         Assert.Equal(like.Select(l => l.Distance).Order(), like.Select(l => l.Distance));
         Assert.All(like, l => Assert.InRange(l.Distance, 0, 0.05));
         Assert.Empty((await client.GetFromJsonAsync<List<LooksLikeDto>>($"/runs/{run.Id}/looks-like/999999"))!);
+
+        // The same as numbers, for every person at once: two faces wait for Maa, none for Boo (nobody looks like him).
+        var waiting = (await client.GetFromJsonAsync<List<OpenCountDto>>($"/runs/{run.Id}/looks-like"))!;
+        Assert.Equal([("Maa", 2)], waiting.Select(w => (w.Person.Name, w.Open)));
+        // "Not Maa" on one of them, "not a face" on the other: nothing waits any more.
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(lefts[1].Asset.Id, "person", "no", FromFinding: lefts[1].FindingId, PersonId: maa.Id, By: "boo"));
+        Assert.Equal(1, (await client.GetFromJsonAsync<List<OpenCountDto>>($"/runs/{run.Id}/looks-like"))!.Single().Open);
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(lefts[2].Asset.Id, "face", "no", FromFinding: lefts[2].FindingId, By: "boo"));
+        Assert.Empty((await client.GetFromJsonAsync<List<OpenCountDto>>($"/runs/{run.Id}/looks-like"))!);
+
+        // ---- A review in pages: what to show, in which order, how many; the numbers of the whole run come along ----
+        var everything = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review"))!;
+        Assert.Equal((items.Count, items.Count), (everything.Items.Count, everything.Total));
+        var page = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?show=unnamed&order=largest&limit=2&offset=1"))!;
+        // Two are named, one is said to be no face: the rest has no name.
+        Assert.Equal((2, items.Count - 3), (page.Items.Count, page.Total));
+        Assert.All(page.Items, item => Assert.Null(item.Person));
+        var sizes = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?order=largest"))!.Items.Select(i => Math.Max(i.Region.Box![2], i.Region.Box[3])).ToList();
+        Assert.Equal(sizes.OrderDescending(), sizes);
+        Assert.Equal(new ReviewCountsDto(items.Count, 0, 1, 0, 2, 0, 0), page.Counts);
+        Assert.Equal(["Maa"], (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?person={maa.Id}"))!.Items.Select(i => i.Person!.Person!.Name));
+        Assert.Equal(1, (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?show=judged"))!.Total);
+        var large = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?minSize=0.99"))!;
+        Assert.Equal((0, items.Count), (large.Total, large.Counts!.LeftOut));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.GetAsync($"/runs/{run.Id}/review?show=some")).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.GetAsync($"/runs/{run.Id}/review?limit=0")).StatusCode);
     }
 
     [Fact]

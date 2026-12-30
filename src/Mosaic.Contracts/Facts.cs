@@ -29,3 +29,6 @@ public sealed record WhoDto(PersonDto Person, double Distance, int Faces, bool N
 /// <summary>"This face of the run looks like the person asked about."</summary>
 /// <param name="Distance">Cosine distance to the nearest named face of that person: 0 the same, 1 unrelated.</param>
 public sealed record LooksLikeDto(long FindingId, double Distance);
+
+/// <summary>How many faces of a run look like a person and still wait for an answer.</summary>
+public sealed record OpenCountDto(PersonDto Person, int Open);

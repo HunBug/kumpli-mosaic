@@ -16,7 +16,37 @@ public sealed record ReviewItemDto(long? FindingId, AssetDto Asset, RegionDto Re
 /// <summary>Everything a run found of one kind, held against the facts, for the Verify place.</summary>
 /// <param name="Second">Set when two runs are gone through together: then the items are what either of them found.</param>
 /// <param name="GroupRun">The grouping run the groups come from, when the run's faces have been grouped.</param>
-public sealed record RunReviewDto(RunDto Run, string Kind, IReadOnlyList<ReviewItemDto> Items, RunDto? Second = null, long? GroupRun = null);
+/// <param name="Total">How many items there are after the filters asked for, of which <paramref name="Items"/> may be one page.</param>
+/// <param name="Counts">The run in numbers, over everything that is large enough: not only the page.</param>
+public sealed record RunReviewDto(RunDto Run, string Kind, IReadOnlyList<ReviewItemDto> Items, RunDto? Second = null, long? GroupRun = null,
+    int Total = 0, ReviewCountsDto? Counts = null);
+
+/// <summary>What is judged and named in a run, counted by the server so a list can be shown in pages.</summary>
+/// <param name="InScope">Places large enough to be listed (see the smallest size asked for).</param>
+/// <param name="LeftOut">Places smaller than that.</param>
+public sealed record ReviewCountsDto(int InScope, int Faces, int NotFaces, int Ignored, int Named, int Drawn, int LeftOut);
+
+/// <summary>What a review can be asked to show, and in which order.</summary>
+public static class ReviewShow
+{
+    public const string ToDo = "todo";
+    public const string Judged = "judged";
+    public const string All = "all";
+    /// <summary>Faces, or guesses nobody rejected, that have no name.</summary>
+    public const string Unnamed = "unnamed";
+}
+
+public static class ReviewOrder
+{
+    /// <summary>The least certain first.</summary>
+    public const string Certain = "certain";
+    public const string Photo = "photo";
+    /// <summary>Group by group, in a group the largest first.</summary>
+    public const string Group = "group";
+    public const string Largest = "largest";
+    /// <summary>Group by group, in a group folder by folder.</summary>
+    public const string Folder = "folder";
+}
 
 /// <summary>What became of one box when a run was held against the facts.</summary>
 public static class ScoredAs

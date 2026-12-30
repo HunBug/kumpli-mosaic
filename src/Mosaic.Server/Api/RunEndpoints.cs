@@ -381,8 +381,16 @@ public static class RunEndpoints
 
         // What a run found of one kind, each with what a person already said about that place, plus the
         // places a person marked that the run did not find. The Verify place works from this.
-        app.MapGet("/runs/{id:long}/review", async (long id, string? kind, long? grouping, long? against, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
+        // A big run is asked for in pages: what to show, in which order, from which size, and how many. The
+        // numbers of the whole run come with every page. Asked without any of that, everything comes, as before.
+        app.MapGet("/runs/{id:long}/review", async (long id, string? kind, long? grouping, long? against, string? show, string? order,
+            double? minSize, long? person, int? group, int? limit, int? offset, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
         {
+            if (show is not (null or ReviewShow.ToDo or ReviewShow.Judged or ReviewShow.All or ReviewShow.Unnamed))
+                return Endpoints.Problem(400, "show must be todo, judged, all or unnamed.");
+            if (order is not (null or ReviewOrder.Certain or ReviewOrder.Photo or ReviewOrder.Group or ReviewOrder.Largest or ReviewOrder.Folder))
+                return Endpoints.Problem(400, "order must be certain, photo, group, largest or folder.");
+            if (limit is <= 0 || offset is < 0) return Endpoints.Problem(400, "limit must be above 0 and offset 0 or more.");
             var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
             await using var conn = await db.OpenConnectionAsync(ct);
             var run = await conn.QuerySingleOrDefaultAsync<RunRow>(new CommandDefinition(
@@ -425,7 +433,37 @@ public static class RunEndpoints
                     items = [.. items.Select(item => item.FindingId is { } finding && differing.Contains(finding) ? item with { GroupDiffers = true } : item)];
                 }
             }
-            return Results.Ok(new RunReviewDto(run.ToDto(), what, items, GroupRun: groupRun));
+            // The numbers of the run, over everything large enough; then the filters, the order and the page.
+            static double Size(ReviewItemDto item) => Math.Max(item.Region.Box![2], item.Region.Box[3]);
+            var all = items.Count;
+            if (minSize is > 0) items = [.. items.Where(item => Size(item) >= minSize)];
+            var counts = new ReviewCountsDto(items.Count,
+                items.Count(item => item.Judgement?.Answer == FactAnswer.Yes), items.Count(item => item.Judgement?.Answer == FactAnswer.No),
+                items.Count(item => item.Judgement?.Answer == FactAnswer.Ignore), items.Count(item => item.Person is not null),
+                items.Count(item => item.FindingId is null), all - items.Count);
+            IEnumerable<ReviewItemDto> wanted = items;
+            if (person is { } who) wanted = wanted.Where(item => item.Person?.Person?.Id == who);
+            else wanted = show switch
+            {
+                ReviewShow.ToDo => wanted.Where(item => item.Judgement is null),
+                ReviewShow.Judged => wanted.Where(item => item.Judgement is not null),
+                ReviewShow.Unnamed => wanted.Where(item => item.Person is null && item.Judgement?.Answer is not (FactAnswer.No or FactAnswer.Ignore)),
+                _ => wanted,
+            };
+            if (group is { } g) wanted = wanted.Where(item => item.Group == g);
+            wanted = order switch
+            {
+                ReviewOrder.Certain => wanted.OrderBy(item => item.Score ?? double.MaxValue).ThenBy(item => item.Asset.Id).ThenBy(item => item.FindingId),
+                ReviewOrder.Largest => wanted.OrderByDescending(Size).ThenBy(item => item.Asset.Id).ThenBy(item => item.FindingId),
+                ReviewOrder.Group => wanted.OrderBy(item => item.Group ?? int.MaxValue).ThenByDescending(Size).ThenBy(item => item.Asset.Id).ThenBy(item => item.FindingId),
+                ReviewOrder.Folder => wanted.OrderBy(item => item.Group ?? int.MaxValue).ThenBy(item => item.Asset.Folder, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(item => item.Asset.FileName, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Region.Box![0]),
+                ReviewOrder.Photo => wanted.OrderBy(item => item.Asset.Id).ThenBy(item => item.Region.Box![0]).ThenBy(item => item.Region.Box![1]),
+                _ => wanted,
+            };
+            var list = wanted.ToList();
+            var page = limit is null && offset is null ? list : [.. list.Skip(offset ?? 0).Take(limit ?? int.MaxValue)];
+            return Results.Ok(new RunReviewDto(run.ToDto(), what, page, GroupRun: groupRun, Total: list.Count, Counts: counts));
         });
 
         // "Where else is this person?" The faces of a run that look like the named faces of one person, the
@@ -455,6 +493,59 @@ public static class RunEndpoints
             return rows.Select(r => new LooksLikeDto(r.FindingId, Math.Round(r.Distance, 4)));
         });
 
+        // The same for every person at once, as numbers: how many faces of the run look like each person and
+        // still wait. Not counted: faces that have a name, that are said not to be that person, or that are
+        // said to be no face or to be ignored. One question, so a picker can show the numbers without asking
+        // person by person.
+        app.MapGet("/runs/{id:long}/looks-like", async (long id, double? maxDistance, double? minSize, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            const string live = "k.answer <> 'withdrawn' and not exists (select 1 from fact n where n.replaces = k.id)";
+            // The named faces, of every person.
+            var named = (await conn.QueryAsync<(long Person, string Model, string Vector)>(new CommandDefinition($"""
+                select k.person_id, e.model, e.embedding::text
+                  from fact k
+                  join finding f on f.asset_id = k.asset_id and f.region = k.region
+                  join finding_embedding e on e.finding_id = f.id
+                 where k.kind = 'person' and k.answer = 'yes' and {live}
+                """, cancellationToken: ct))).DistinctBy(n => (n.Person, n.Vector)).ToList();
+            if (named.Count == 0) return Results.Ok(Array.Empty<OpenCountDto>());
+            // The faces of the run that still wait: no name, not said to be no face or to be ignored.
+            var open = (await conn.QueryAsync<(long Id, string Model, string Vector)>(new CommandDefinition($"""
+                select ft.id, t.model, t.embedding::text
+                  from finding ft join finding_embedding t on t.finding_id = ft.id
+                 where ft.run_id = @id and ft.kind = 'face'
+                   and greatest((ft.region->'box'->>2)::float8, (ft.region->'box'->>3)::float8) >= @minSize
+                   and not exists (select 1 from fact k where k.asset_id = ft.asset_id and k.region = ft.region and {live}
+                                      and (k.kind = 'person' and k.answer = 'yes' or k.kind = 'face' and k.answer in ('no', 'ignore')))
+                """, new { id, minSize = minSize ?? 0 }, cancellationToken: ct))).ToList();
+            var notThey = (await conn.QueryAsync<(long Finding, long Person)>(new CommandDefinition($"""
+                select ft.id, k.person_id from finding ft
+                  join fact k on k.asset_id = ft.asset_id and k.region = ft.region and k.kind = 'person' and k.answer = 'no' and {live}
+                 where ft.run_id = @id
+                """, new { id }, cancellationToken: ct))).ToHashSet();
+
+            static float[] Parse(string vector) => [.. vector.Trim('[', ']').Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
+            var persons = named.Select(n => n.Person).Distinct().ToList();
+            var index = persons.Select((p, i) => (p, i)).ToDictionary(pair => pair.p, pair => pair.i);
+            var counts = new int[persons.Count];
+            // Only vectors of the same model are ever compared.
+            foreach (var model in named.Select(n => n.Model).Distinct())
+            {
+                var theirs = named.Where(n => n.Model == model).ToList();
+                var waiting = open.Where(o => o.Model == model).ToList();
+                if (waiting.Count == 0) continue;
+                var near = Grouping.CountNear([.. waiting.AsParallel().AsOrdered().Select(o => Parse(o.Vector))], [.. theirs.Select(n => Parse(n.Vector))],
+                    [.. theirs.Select(n => index[n.Person])], persons.Count, maxDistance ?? NearEnough,
+                    notThey.Count == 0 ? null : (o, s) => notThey.Contains((waiting[o].Id, persons[s])));
+                for (var s = 0; s < counts.Length; s++) counts[s] += near[s];
+            }
+            var people = (await conn.QueryAsync<PersonDto>(new CommandDefinition(
+                "select id as Id, uid as Uid, name as Name, kind as Kind from person where id = any(@ids) order by name, id",
+                new { ids = persons.ToArray() }, cancellationToken: ct))).ToList();
+            return Results.Ok(people.Select(p => new OpenCountDto(p, counts[index[p.Id]])).Where(c => c.Open > 0));
+        });
+
         // "Who is this?" For a face a tool found: the persons whose named faces look most like it. A named
         // face is a finding whose place a person fact covers exactly (the fact was made from that finding).
         // Only vectors of the same model are compared. A guess to offer, never written anywhere. A person the
@@ -464,20 +555,24 @@ public static class RunEndpoints
         {
             await using var conn = await db.OpenConnectionAsync(ct);
             var rows = await conn.QueryAsync<(long Id, Guid Uid, string Name, string Kind, double Distance, int Faces)>(new CommandDefinition("""
-                select p.id, p.uid, p.name, p.kind, min(e.embedding <=> t.embedding)::float8, count(*)::int
+                with named as (
+                    select k.person_id, e.finding_id, e.model, e.dims, e.embedding
+                      from fact k
+                      join finding f on f.asset_id = k.asset_id and f.region = k.region
+                      join finding_embedding e on e.finding_id = f.id
+                     where k.kind = 'person' and k.answer = 'yes'
+                       and not exists (select 1 from fact n where n.replaces = k.id))
+                select p.id, p.uid, p.name, p.kind, min(n.embedding <=> t.embedding)::float8, count(*)::int
                   from finding_embedding t
-                  join finding_embedding e on e.model = t.model and e.dims = t.dims and e.finding_id <> t.finding_id
-                  join finding f on f.id = e.finding_id
-                  join fact k on k.asset_id = f.asset_id and k.kind = 'person' and k.answer = 'yes' and k.region = f.region
-                       and not exists (select 1 from fact n where n.replaces = k.id)
-                  join person p on p.id = k.person_id
+                  join named n on n.model = t.model and n.dims = t.dims and n.finding_id <> t.finding_id
+                  join person p on p.id = n.person_id
                  where t.finding_id = @id
                    and not exists (select 1 from finding tf
-                                     join fact n on n.asset_id = tf.asset_id and n.kind = 'person' and n.answer = 'no'
-                                          and n.person_id = p.id and n.region = tf.region
-                                    where tf.id = t.finding_id and not exists (select 1 from fact r where r.replaces = n.id))
+                                     join fact x on x.asset_id = tf.asset_id and x.kind = 'person' and x.answer = 'no'
+                                          and x.person_id = p.id and x.region = tf.region
+                                    where tf.id = t.finding_id and not exists (select 1 from fact r where r.replaces = x.id))
                  group by p.id, p.uid, p.name, p.kind
-                having min(e.embedding <=> t.embedding) <= @bar
+                having min(n.embedding <=> t.embedding) <= @bar
                  order by 5 limit @limit
                 """, new { id, limit = Math.Clamp(limit ?? 5, 1, 200), bar = maxDistance ?? NearEnough }, cancellationToken: ct));
             return rows.Select(r => new WhoDto(new PersonDto(r.Id, r.Uid, r.Name, r.Kind), Math.Round(r.Distance, 4), r.Faces, r.Distance <= NearEnough));

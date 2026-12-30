@@ -628,6 +628,101 @@ public class VerifyTests(PostgresFixture postgres)
         window.Close();
     }
 
+    /// <summary>Only on purpose (MOSAIC_SCALE_FACES=100000): how long Verify takes with a big run. Numbers go to data/scale.txt.</summary>
+    [AvaloniaFact]
+    public async Task Verify_with_a_big_run_in_numbers()
+    {
+        if (ScaleData.Faces == 0) return;
+        await using var app = await MosaicApp.StartAsync(postgres);
+        var api = app.CreateClient();
+        await api.GetAsync("/health");
+        await ScaleData.FillAsync(app.ConnectionString, ScaleData.Faces, Math.Max(20, ScaleData.Faces / 300));
+        var http = app.CreateClient();
+        http.Timeout = TimeSpan.FromMinutes(10);
+        var client = new MosaicClient(http, "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        var lines = new List<string> { $"{DateTime.Now:yyyy-MM-dd HH:mm}  the app, Verify, {ScaleData.Faces} faces" };
+        async Task TimedAsync(string what, Func<Task> action)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            await action();
+            lines.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"  {watch.Elapsed.TotalSeconds,7:0.00} s  {what}"));
+        }
+        async Task LongAsync(Func<bool> condition, string what)
+        {
+            for (var i = 0; i < 12000 && !condition(); i++)
+            {
+                await Task.Delay(25);
+                Dispatcher.UIThread.RunJobs();
+            }
+            Assert.True(condition(), "Waited 5 minutes for: " + what);
+        }
+        var verify = main.Verify;
+        await TimedAsync("open Verify: every face loaded and laid out", async () =>
+        {
+            main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Verify"));
+            await LongAsync(() => verify.Rows.Count > 0 && !verify.IsLoading, "the faces");
+        });
+        lines.Add($"           {verify.Summary}");
+        await TimedAsync("100 times: to the next face, without keyboard and screen", () =>
+        {
+            for (var i = 0; i < 100; i++) verify.MoveCommand.Execute("next");
+            return Task.CompletedTask;
+        });
+        await TimedAsync("20 faces answered, without keyboard and screen", async () =>
+        {
+            for (var i = 0; i < 20; i++) await verify.ConfirmCommand.ExecuteAsync(null);
+        });
+        await TimedAsync("20 times: one move, then the screen brought up to date", () =>
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                verify.MoveCommand.Execute("next");
+                Dispatcher.UIThread.RunJobs();
+                window.CaptureRenderedFrame();
+            }
+            return Task.CompletedTask;
+        });
+        await TimedAsync("100 times: skip to the next face", () =>
+        {
+            for (var i = 0; i < 100; i++) window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+            return Task.CompletedTask;
+        });
+        await TimedAsync("20 faces answered with Y", async () =>
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                var at = verify.Current!;
+                window.KeyPressQwerty(PhysicalKey.Y, RawInputModifiers.None);
+                await LongAsync(() => !ReferenceEquals(verify.Current, at), "the next face");
+            }
+        });
+        await TimedAsync("order: largest faces first", () => { verify.OrderIndex = 3; return Task.CompletedTask; });
+        await TimedAsync("show: no name yet", () => { verify.ShowIndex = 3; return Task.CompletedTask; });
+        await TimedAsync("the counts of faces waiting, for every person", () => LongAsync(() => verify.People.Count > 1 && verify.People[1].Open is not null, "the counts"));
+        await TimedAsync("looks like the first person: asked and listed", async () =>
+        {
+            verify.LikePerson = verify.People[1];
+            await LongAsync(() => verify.IsAsking, "the look-alikes");
+        });
+        lines.Add($"           {verify.ProgressText}");
+        await TimedAsync("group (G) and show group by group", async () =>
+        {
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            await LongAsync(() => !verify.IsLooking, "the usual list");
+            await verify.GroupCommand.ExecuteAsync(null);
+            await LongAsync(() => verify.Groupings.Count == 1 && !verify.IsLoading, "the groups");
+        });
+        lines.Add($"           {verify.GroupNote}");
+        var folder = Path.Combine(Fixtures.RepoRoot(), "data");
+        Directory.CreateDirectory(folder);
+        await File.AppendAllTextAsync(Path.Combine(folder, "scale.txt"), string.Join('\n', lines) + "\n\n");
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task Every_screen_lists_what_can_be_done_on_it_at_the_bottom()
     {

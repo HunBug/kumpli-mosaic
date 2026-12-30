@@ -32,3 +32,20 @@ libvips can), `exiftool` (MetadataExtractor reads what we need in-process; exift
 | YuNet face detector | 2023mar | Face detection, the second family | `tools/yunet` | MIT / MIT | OpenCV model zoo (github.com/opencv/opencv_zoo), `face_detection_yunet_2023mar.onnx`, fetched and hash-checked by `uv run setup.py` into `tools/yunet/models/` |
 | SFace face recogniser | 2021dec | Embeddings (128 numbers) for YuNet's faces | `tools/yunet` | Apache-2.0 / Apache-2.0 | OpenCV model zoo, `face_recognition_sface_2021dec.onnx`, same step |
 | opencv-python-headless, numpy | locked in `uv.lock` | Runs both models (OpenCV's own engine, CPU) | `tools/yunet` | Apache-2.0 / BSD-3 | - |
+| NudeNet detector | 3.4 (`320n.onnx`, inside the `nudenet` package) | Labels and boxes for what is seen of a body | `tools/nudenet` | **AGPL-3.0** / AGPL-3.0 | comes with the Python package, locked in `uv.lock` |
+| onnxruntime, opencv-python-headless, numpy | locked in `uv.lock` | Runs the model (CPU) | `tools/nudenet` | MIT / Apache-2.0 / BSD-3 | - |
+
+## Licence limits
+
+Mosaic is for private use only, so every model here may be used (decision 73). These are the limits that would
+matter the day Mosaic, or anything made with it, is given to somebody else or used for work:
+
+| Part | Limit | What it would mean |
+|---|---|---|
+| InsightFace model files (`buffalo_l`) | Non-commercial research use only | Not for any paid or company use. The code (MIT) is free; other weights would be needed |
+| NudeNet (code and model) | AGPL-3.0 | Giving Mosaic to others, or letting them use it over a network, would require giving them Mosaic's source under AGPL terms too. Kept apart as a separate program (a tool), which limits how far that reaches, but do not rely on that without checking |
+| NVIDIA CUDA / cuDNN packages | NVIDIA's own licence | Free to use, may not be passed on freely |
+| libvips | LGPL-2.1 | Fine as a system library; changes to libvips itself would have to be shared |
+
+Everything else in the tables above is MIT, Apache-2.0, BSD or the PostgreSQL licence: no limits that matter here.
+When a model is added, its limit is added to this table in the same change.

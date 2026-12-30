@@ -59,3 +59,14 @@ src/Mosaic.Worker      runs tools
 src/Mosaic.Desktop     Avalonia app: Views/, ViewModels/, Services/ (API client, picture cache)
 tools/<name>/          one model or tool each
 ```
+
+## How it holds up with a big run
+
+```
+MOSAIC_SCALE_FACES=100000 scripts/dev test
+```
+
+Makes a run of that many made-up faces in a throw-away database (`tests/Mosaic.TestKit/ScaleData.cs`) and times
+the server's answers and the Verify place of the app. Takes a few minutes. The numbers are added to
+`data/scale.txt` (not in git) and belong in `status.md` when they change. Without the variable these two tests do
+nothing, so the usual test run stays short.

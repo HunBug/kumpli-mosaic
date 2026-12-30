@@ -201,6 +201,47 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private List<FaceTileViewModel> _all = [];
     private List<FaceTileViewModel> _scope = [];
     private List<FaceTileViewModel> _shown = [];
+
+    // Kept beside the lists so that a key press costs the same with a hundred faces and with a hundred thousand.
+    private Dictionary<FaceTileViewModel, int> _place = [];                 // where a tile is in _shown
+    private Dictionary<long, List<FaceTileViewModel>> _byAsset = [];        // the tiles of a photo, in the order of _all
+    private Dictionary<int, int> _groupSize = [];                           // faces of a group, of all
+    private Dictionary<int, List<FaceTileViewModel>> _groupScope = [];      // faces of a group that are large enough to be listed
+
+    /// <summary>How long a face must stay the current one before the server is asked about it.</summary>
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(120);
+
+    private int At(FaceTileViewModel tile) => _place.GetValueOrDefault(tile, -1);
+
+    /// <summary>Lays the shown tiles out in rows and notes where each is.</summary>
+    private void Lay()
+    {
+        _place = new Dictionary<FaceTileViewModel, int>(_shown.Count, ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < _shown.Count; i++) _place[_shown[i]] = i;
+        Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
+    }
+
+    /// <summary>Notes which tiles belong to which photo and group. After every change of what is in _all or _scope.</summary>
+    private void Index()
+    {
+        _byAsset = [];
+        _groupSize = [];
+        foreach (var tile in _all)
+        {
+            if (!_byAsset.TryGetValue(tile.Asset.Id, out var photo)) _byAsset[tile.Asset.Id] = photo = [];
+            photo.Add(tile);
+            if (tile.Group is { } g) _groupSize[g] = _groupSize.GetValueOrDefault(g) + 1;
+        }
+        _groupScope = [];
+        foreach (var tile in _scope)
+        {
+            if (tile.Group is not { } g) continue;
+            if (!_groupScope.TryGetValue(g, out var group)) _groupScope[g] = group = [];
+            group.Add(tile);
+        }
+    }
+
+    private IReadOnlyList<FaceTileViewModel> OfPhoto(long assetId) => _byAsset.GetValueOrDefault(assetId) ?? [];
     private List<FaceTileViewModel> _onPhoto = [];
     private List<PersonDto> _persons = [];
     private readonly List<Done> _done = [];
@@ -273,26 +314,23 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private bool OpenFor(FaceTileViewModel tile, PersonDto who) => InScope(tile) && tile.Person is null && !tile.IsDimmed && !tile.IsNot(who);
 
     /// <summary>
-    /// Counts, for every person in the picker, the faces that look like them and still wait: one person after
-    /// the other, in the background, so nothing waits for it. A new load starts the count again.
+    /// Asks the server, for every person in the picker, how many faces look like them and still wait. In the
+    /// background, so nothing waits for it. A new load asks again.
     /// </summary>
     private async Task CountOpenAsync()
     {
         var round = ++_countRound;
         if (SelectedRun is not { } run || IsPair) return;
-        foreach (var choice in People.Where(choice => choice.Person is not null).ToList())
+        try
         {
-            try
-            {
-                var like = await client.LooksLikeAsync(run.Run.Id, choice.Person!.Id);
-                if (round != _countRound) return;   // loaded again meanwhile: that load counts anew
-                var found = like.Select(l => l.FindingId).ToHashSet();
-                choice.Open = _all.Count(tile => tile.FindingId is { } id && found.Contains(id) && OpenFor(tile, choice.Person));
-            }
-            catch (MosaicApiException)
-            {
-                return;   // only a number in a picker: the next load tries again
-            }
+            var counts = (await client.OpenCountsAsync(run.Run.Id, Sizes.MinPercent / 100)).ToDictionary(count => count.Person.Id, count => count.Open);
+            if (round != _countRound) return;   // loaded again meanwhile: that load asks anew
+            foreach (var choice in People.Where(choice => choice.Person is not null))
+                if (!(IsLooking && ReferenceEquals(choice, LikePerson))) choice.Open = counts.GetValueOrDefault(choice.Person!.Id);
+        }
+        catch (MosaicApiException)
+        {
+            // Only numbers in a picker: the next load asks again.
         }
     }
 
@@ -418,10 +456,10 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     public partial IReadOnlyList<BoxMark> CurrentBoxes { get; set; } = [];
 
     public string CurrentTitle => Current is not { } tile ? ""
-        : $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {(tile.Folder.Length > 0 ? tile.Folder + "/" : "")}{tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}{InGroup(tile)}".TrimEnd();
+        : $"{At(tile) + 1} of {_shown.Count}   {(tile.Folder.Length > 0 ? tile.Folder + "/" : "")}{tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}{InGroup(tile)}".TrimEnd();
 
     private string InGroup(FaceTileViewModel tile) => tile.Group is not { } g ? ""
-        : string.Create(CultureInfo.InvariantCulture, $"   group {g + 1}: {_all.Count(other => other.Group == g)} faces");
+        : string.Create(CultureInfo.InvariantCulture, $"   group {g + 1}: {_groupSize.GetValueOrDefault(g)} faces");
 
     private string Who(FaceTileViewModel tile) => tile.Side switch
     {
@@ -432,7 +470,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     };
 
     /// <summary>The row of the grid the current face is in, so the view can keep it in sight.</summary>
-    public int CurrentRow => Current is { } tile && _shown.IndexOf(tile) is >= 0 and var index ? index / _columns : 0;
+    public int CurrentRow => Current is { } tile && At(tile) is >= 0 and var index ? index / _columns : 0;
 
     // ---- naming ----
 
@@ -540,6 +578,11 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         var facts = new List<FactDto>();
         try
         {
+            if (tile is not null)
+            {
+                await Task.Delay(Settle);
+                if (Current?.Asset.Id != tile.Asset.Id) return;
+            }
             if (tile is not null) facts = [.. (await client.FactsAsync(tile.Asset.Id)).Where(fact => fact is { Kind: FactKind.Present, Answer: FactAnswer.Yes })];
         }
         catch (MosaicApiException)
@@ -614,12 +657,15 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private bool AskOpen(FaceTileViewModel tile) => Asked is { } who && (_askedEverywhere || tile.Group == _askedGroup) && tile.Person is null && !tile.IsDimmed && !tile.IsNot(who);
 
     /// <summary>On to the next face of the group that still needs the answer; after the last, back to the ones left for later.</summary>
-    private void AskStep()
+    private void AskStep(bool answered = true)
     {
-        ShowBoxes();
-        Count();
+        if (answered)
+        {
+            ShowBoxes();
+            Count();
+        }
         if (Current is not { } tile) return;
-        var at = _shown.IndexOf(tile);
+        var at = At(tile);
         var next = _shown.Skip(at + 1).FirstOrDefault(AskOpen) ?? _shown.Take(Math.Max(at, 0)).FirstOrDefault(AskOpen);
         AskNote = next is null && !AskOpen(tile)
             ? (_askedEverywhere ? "Every face in this list has its answer. F5 looks again, with what you have named since."
@@ -661,6 +707,9 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         if (tile?.FindingId is not { } finding || tile.IsDimmed) return;
         try
         {
+            // Stepping fast through the faces must not ask for each one passed: only for the one stayed on.
+            await Task.Delay(Settle);
+            if (!ReferenceEquals(Current, tile)) return;
             var who = await client.WhoAsync(finding);
             if (!ReferenceEquals(Current, tile)) return;
             _looksLike = who;
@@ -749,8 +798,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             return;
         }
         // The others are drawn thin. In a crowd the ones too small for the list are left out, unless judged.
-        _onPhoto = [.. _all.Where(tile => ReferenceEquals(tile, current)
-            || (ShowOthers && tile.Asset.Id == current.Asset.Id && (BigEnough(tile) || !tile.IsGuess)))];
+        _onPhoto = [.. OfPhoto(current.Asset.Id).Where(tile => ReferenceEquals(tile, current)
+            || (ShowOthers && (BigEnough(tile) || !tile.IsGuess)))];
         CurrentBoxes = [.. _onPhoto.Select(tile =>
         {
             // A face a person drew over a tool's box is shown as the person drew it.
@@ -957,22 +1006,29 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     {
         _scope = [.. _all.Where(InScope)];
         _shown = [.. _all.Where(tile => (InScope(tile) && Wanted(tile)) || ReferenceEquals(tile, keep))];
-        Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
-        Current = keep is not null && _shown.Contains(keep) ? keep : _shown.FirstOrDefault();
+        Index();
+        Lay();
+        Current = keep is not null && _place.ContainsKey(keep) ? keep : _shown.FirstOrDefault();
         ShowBoxes();
         Count();
     }
 
     private void Count()
     {
-        var faces = _scope.Count(tile => tile.IsFace);
-        var notFaces = _scope.Count(tile => tile.IsNotFace);
-        var ignored = _scope.Count(tile => tile.IsIgnored);
+        int faces = 0, notFaces = 0, ignored = 0, named = 0, drawn = 0;
+        foreach (var tile in _scope)
+        {
+            if (tile.IsFace) faces++;
+            else if (tile.IsNotFace) notFaces++;
+            else if (tile.IsIgnored) ignored++;
+            if (tile.Person is not null) named++;
+            if (tile.FindingId is null) drawn++;
+        }
         var what = IsPair && OnlyDifferences ? "differences" : "faces";
         Summary = _all.Count == 0
             ? (SelectedRun is null ? "Pick a run." : IsPair ? "These two runs have found no face (yet)." : "This run has found no face (yet).")
             : string.Create(CultureInfo.InvariantCulture,
-                $"{faces + notFaces + ignored} of {_scope.Count} {what} judged: {faces} faces, {notFaces} not faces, {ignored} ignored.   {_scope.Count(tile => tile.Person is not null)} named.   {_scope.Count(tile => tile.FindingId is null)} drawn by hand.")
+                $"{faces + notFaces + ignored} of {_scope.Count} {what} judged: {faces} faces, {notFaces} not faces, {ignored} ignored.   {named} named.   {drawn} drawn by hand.")
               + (_scope.Count < _all.Count ? string.Create(CultureInfo.InvariantCulture, $"   {_all.Count - _scope.Count} left out.") : "");
         OnPropertyChanged(nameof(CurrentTitle));
         ShowProgress();
@@ -1007,7 +1063,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             (ProgressTotal, ProgressDone, ProgressText, ProgressComplete) = (0, 0, "", false);
             return;
         }
-        var faces = IsLooking ? _shown : [.. _scope.Where(other => other.Group == tile.Group)];
+        var faces = IsLooking ? _shown : _groupScope.GetValueOrDefault(tile.Group!.Value) ?? [];
         var (done, named) = (faces.Count(Answered), faces.Count(other => other.Person is not null));
         if (IsLooking) LikePerson!.Open = faces.Count - done;   // the number in the picker follows the answers
         (ProgressTotal, ProgressDone, ProgressComplete) = (faces.Count, done, faces.Count > 0 && done == faces.Count);
@@ -1086,7 +1142,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             var changes = new List<Change>();
             try
             {
-                foreach (var rest in _shown.Where(other => other.Asset.Id == tile.Asset.Id && other.IsGuess).ToList())
+                foreach (var rest in OfPhoto(tile.Asset.Id).Where(other => _place.ContainsKey(other) && other.IsGuess).ToList())
                     if (await AnswerAsync(rest, answer) is { } change) changes.Add(change);
             }
             finally
@@ -1094,7 +1150,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
                 if (changes.Count > 0) _done.Add(new Done(changes, false));
             }
             // On to the next thing still to judge, which is in another photo now.
-            var next = _shown.Skip(_shown.IndexOf(tile) + 1).FirstOrDefault(other => other.IsGuess);
+            var next = _shown.Skip(At(tile) + 1).FirstOrDefault(other => other.IsGuess);
             ShowBoxes();
             Count();
             if (next is not null) Current = next;
@@ -1225,7 +1281,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private void MoveGroup(int by)
     {
         if (Current is not { } tile) return;
-        var at = _shown.IndexOf(tile);
+        var at = At(tile);
         if (by > 0)
         {
             var next = _shown.Skip(at + 1).FirstOrDefault(other => other.Group != tile.Group);
@@ -1307,15 +1363,16 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             {
                 // A face drawn by hand that is taken back is no longer there at all.
                 // The other tiles stay where they are; the face before it becomes the current one.
-                var at = _shown.IndexOf(first);
+                var at = At(first);
                 _all.Remove(first);
                 _scope.Remove(first);
                 _shown = [.. _shown.Where(tile => !ReferenceEquals(tile, first))];
-                Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
+                Index();
+                Lay();
                 if (ReferenceEquals(Current, first) || Current is null)
                     Current = _shown.Count == 0 ? null : _shown[Math.Clamp(at - 1, 0, _shown.Count - 1)];
             }
-            else if (_shown.Contains(first)) Current = first;
+            else if (_place.ContainsKey(first)) Current = first;
             ShowBoxes();
             Count();
         });
@@ -1334,7 +1391,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         {
             var region = new RegionDto([Math.Round(box.X, 5), Math.Round(box.Y, 5), Math.Round(box.Width, 5), Math.Round(box.Height, 5)]);
             var drawn = Box.FromArray(region.Box)!.Value;
-            var over = _all.Where(tile => tile.Asset.Id == beside.Asset.Id && tile.IsGuess)
+            var over = OfPhoto(beside.Asset.Id).Where(tile => tile.IsGuess)
                 .Select(tile => (Tile: tile, Overlap: Box.FromArray(tile.Region.Box)!.Value.Overlap(drawn)))
                 .Where(pair => pair.Overlap >= BoxMatching.DefaultOverlap).OrderByDescending(pair => pair.Overlap)
                 .Select(pair => pair.Tile).FirstOrDefault();
@@ -1343,7 +1400,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             {
                 over.Judgement = fact;
                 _done.Add(new Done([new Change(over, fact.Id, null)], false));
-                if (_shown.Contains(over)) Current = over;
+                if (_place.ContainsKey(over)) Current = over;
                 ShowBoxes();
                 Count();
                 return;
@@ -1361,9 +1418,10 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     {
         if (!_all.Contains(tile)) _all.Insert(_all.IndexOf(after) + 1, tile);
         if (!_scope.Contains(tile)) _scope.Add(tile);
-        var at = _shown.IndexOf(after) + 1;
+        var at = At(after) + 1;
         _shown = [.. _shown.Take(at), tile, .. _shown.Skip(at)];
-        Rows = [.. _shown.Chunk(_columns).Select(chunk => new FaceRow(chunk))];
+        Index();
+        Lay();
     }
 
     /// <summary>A click on a box of the photo: that face becomes the one in question, also when the list left it out.</summary>
@@ -1374,7 +1432,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         if (at < 0 || at >= _onPhoto.Count || Current is not { } current) return;
         var tile = _onPhoto[at];
         if (ReferenceEquals(tile, current)) return;
-        if (!_shown.Contains(tile)) Insert(tile, current);
+        if (!_place.ContainsKey(tile)) Insert(tile, current);
         Current = tile;
     }
 
@@ -1382,16 +1440,21 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private void Move(string direction)
     {
         // While a name is asked about, "later" goes to the next face that still needs the answer.
-        if (IsAsking && direction == "next") AskStep();
-        else Step(direction switch { "next" => 1, "previous" => -1, "down" => _columns, "up" => -_columns, _ => 0 });
+        if (IsAsking && direction == "next") AskStep(answered: false);
+        else Step(direction switch { "next" => 1, "previous" => -1, "down" => _columns, "up" => -_columns, _ => 0 }, answered: false);
     }
 
-    private void Step(int by)
+    /// <param name="answered">Something was said just now: the boxes and the numbers are brought up to date first.
+    /// A plain move changes neither.</param>
+    private void Step(int by, bool answered = true)
     {
-        ShowBoxes();
-        Count();
+        if (answered)
+        {
+            ShowBoxes();
+            Count();
+        }
         if (Current is not { } tile) return;
-        var index = _shown.IndexOf(tile) + by;
+        var index = At(tile) + by;
         if (index >= 0 && index < _shown.Count) Current = _shown[index];
     }
 
