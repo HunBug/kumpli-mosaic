@@ -105,12 +105,22 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
 
 /// <summary>A person to look through the named faces of. No person: everyone, the usual list.</summary>
-public sealed record PersonChoice(PersonDto? Person, int Faces)
+public sealed partial class PersonChoice(PersonDto? person, int faces) : ObservableObject
 {
+    public PersonDto? Person { get; } = person;
+
+    /// <summary>How many faces in the list have this name.</summary>
+    public int Faces { get; } = faces;
+
+    /// <summary>How many faces without a name look like this person and wait for an answer. Null: not counted yet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LikeTitle))]
+    public partial int? Open { get; set; }
+
     public string Title => Person is null ? "(everyone)" : $"{Person.Name}  ({Faces})";
 
-    /// <summary>The same person in the "looks like" picker.</summary>
-    public string LikeTitle => Person is null ? "(nobody)" : Person.Name;
+    /// <summary>The same person in the "looks like" picker, with how many faces wait there.</summary>
+    public string LikeTitle => Person is null ? "(nobody)" : Open is { } open ? $"{Person.Name}  ({open} to check)" : $"{Person.Name}  (…)";
 }
 
 /// <summary>One grouping of a run, as the picker shows it.</summary>
@@ -256,6 +266,34 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     public bool IsLooking => LikePerson?.Person is not null;
 
     private Dictionary<long, double> _likeness = [];
+    private int _countRound;
+
+    /// <summary>A face that would be asked about for this person: looks like them, has no name and no answer against it.</summary>
+    private bool OpenFor(FaceTileViewModel tile, PersonDto who) => InScope(tile) && tile.Person is null && !tile.IsDimmed && !tile.IsNot(who);
+
+    /// <summary>
+    /// Counts, for every person in the picker, the faces that look like them and still wait: one person after
+    /// the other, in the background, so nothing waits for it. A new load starts the count again.
+    /// </summary>
+    private async Task CountOpenAsync()
+    {
+        var round = ++_countRound;
+        if (SelectedRun is not { } run || IsPair) return;
+        foreach (var choice in People.Where(choice => choice.Person is not null).ToList())
+        {
+            try
+            {
+                var like = await client.LooksLikeAsync(run.Run.Id, choice.Person!.Id);
+                if (round != _countRound) return;   // loaded again meanwhile: that load counts anew
+                var found = like.Select(l => l.FindingId).ToHashSet();
+                choice.Open = _all.Count(tile => tile.FindingId is { } id && found.Contains(id) && OpenFor(tile, choice.Person));
+            }
+            catch (MosaicApiException)
+            {
+                return;   // only a number in a picker: the next load tries again
+            }
+        }
+    }
 
     partial void OnLikePersonChanged(PersonChoice? value)
     {
@@ -787,6 +825,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             Show();
             if (asked?.Asset is { } assetId && _shown.FirstOrDefault(tile => tile.Asset.Id == assetId) is { } there) Current = there;
             Error = null;
+            _ = CountOpenAsync();
         }
         catch (MosaicApiException e)
         {
@@ -850,7 +889,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private bool InScope(FaceTileViewModel tile) =>
         BigEnough(tile) && (!IsPair || !OnlyDifferences || tile.Side != ComparedSide.Both);
 
-    private bool Wanted(FaceTileViewModel tile) => LikePerson?.Person is { } like ? tile.Likeness is not null && tile.Person is null && !tile.IsDimmed && !tile.IsNot(like)
+    private bool Wanted(FaceTileViewModel tile) => LikePerson?.Person is { } like ? tile.Likeness is not null && OpenFor(tile, like)
         : SelectedPerson?.Person is { } who ? tile.Person?.Person?.Id == who.Id
         : (!OnlyGroupDiffers || !IsGroupPair || tile.GroupDiffers)
         && ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, 3 => tile.Person is null && !tile.IsDimmed, _ => true };
@@ -912,6 +951,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         }
         var faces = IsLooking ? _shown : [.. _scope.Where(other => other.Group == tile.Group)];
         var (done, named) = (faces.Count(Answered), faces.Count(other => other.Person is not null));
+        if (IsLooking) LikePerson!.Open = faces.Count - done;   // the number in the picker follows the answers
         (ProgressTotal, ProgressDone, ProgressComplete) = (faces.Count, done, faces.Count > 0 && done == faces.Count);
         var what = IsLooking ? $"Looks like {LikePerson!.Person!.Name}" : string.Create(CultureInfo.InvariantCulture, $"Group {tile.Group + 1}");
         ProgressText = string.Create(CultureInfo.InvariantCulture, $"{what}: {done} of {faces.Count} answered, {named} named")

@@ -550,7 +550,9 @@ public class VerifyTests(PostgresFixture postgres)
         // ---- "Looks like Maa": the faces without a name that look like her, the likeliest first, and the question is on ----
         window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
         await UntilAsync(() => verify.Rows.Count > 0 && !tiles.Contains(verify.Rows[0].Tiles[0]) && !verify.IsLoading, "the faces and the people");
-        Assert.Equal(["(nobody)", "Maa"], verify.People.Select(choice => choice.LikeTitle));
+        // How many faces wait for each name is counted in the background and shown in the picker.
+        await UntilAsync(() => verify.People[1].Open is not null, "the count of faces that look like her");
+        Assert.Equal(["(nobody)", "Maa  (2 to check)"], verify.People.Select(choice => choice.LikeTitle));
         verify.LikePerson = verify.People[1];
         await UntilAsync(() => verify.IsAsking && verify.Rows.SelectMany(row => row.Tiles).Count() == 2, "the faces that look like her");
         var alike = verify.Rows.SelectMany(row => row.Tiles).ToList();
@@ -563,6 +565,7 @@ public class VerifyTests(PostgresFixture postgres)
         window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.None);
         await UntilAsync(() => alike[1].NotPersons.Count == 1 && verify.ProgressComplete, "not they, and the list is done");
         Assert.Equal("Looks like Maa: 2 of 2 answered, 1 named.   ✔ Done.", verify.ProgressText);
+        Assert.Equal("Maa  (0 to check)", verify.People[1].LikeTitle);      // the number follows the answers
         Assert.StartsWith("Every face in this list has its answer.", verify.AskNote);
         await UntilAsync(() => verify.CurrentPicture!.IsCompleted && alike.All(tile => tile.Crop.IsCompleted), "the pictures");
         Screenshot(window, "verify-looks-like");

@@ -103,6 +103,7 @@ When a person has some named faces, the app can look for the rest.
 5. `Esc`, or **Looks like: (nobody)**, brings the usual list back.
 
 - Faces you said are not that person are never offered for them again.
+- The picker shows for each person how many faces wait: "Malac (37 to check)". It is counted in the background after every load, one person after the other; "(…)" means not counted yet.
 - This looks through the whole run, not one group: it finds the person in other groups and among the faces in no group.
 
 ## How far a group is
