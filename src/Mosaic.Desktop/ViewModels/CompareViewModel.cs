@@ -14,7 +14,7 @@ namespace Mosaic.Desktop.ViewModels;
 /// The Compare place: two runs on the same pictures, and where they disagree. It says where to look; which
 /// run is right is said in the Verify place, which this place opens on exactly these differences.
 /// </summary>
-public sealed partial class CompareViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
+public sealed partial class CompareViewModel(MosaicClient client, PictureCache pictures, BoxFilter? sizes = null) : ViewModelBase, IPlace
 {
     public override IReadOnlyList<Tip> Tips { get; } =
     [
@@ -23,9 +23,11 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
         new("→ / Space", "next picture"),
         new("← / Backspace", "previous picture"),
         new("Esc", "close the large picture"),
+        new("Slider: smallest face", "hides smaller boxes here and in Verify; they stay unjudged"),
         new("⇄", "swap first and second"),
     ];
 
+    private RunComparisonDto? _result;
     private List<AssetTileViewModel> _all = [];
     private List<AssetTileViewModel> _shown = [];
     private Dictionary<long, ComparedAssetDto> _byAsset = [];
@@ -55,6 +57,13 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
 
     [ObservableProperty]
     public partial string? SecondLine { get; set; }
+
+    /// <summary>Boxes smaller than this are not shown and not counted here (crowds). The same slider as in Verify.</summary>
+    public BoxFilter Sizes { get; } = sizes ?? new BoxFilter();
+
+    /// <summary>How much the slider hides.</summary>
+    [ObservableProperty]
+    public partial string? SizeNote { get; set; }
 
     public IReadOnlyList<string> ShowOptions { get; } = ["Open differences", "All differences", "All files"];
 
@@ -104,12 +113,64 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
     public void Enter()
     {
         _settled = false;   // facts may have been added in Verify since: the scores are asked for again
+        Sizes.PropertyChanged -= OnSizesChanged;
+        Sizes.PropertyChanged += OnSizesChanged;
         _watching?.Cancel();
         var watching = _watching = new CancellationTokenSource();
         _ = WatchAsync(watching.Token);
     }
 
-    public void Leave() => _watching?.Cancel();
+    public void Leave()
+    {
+        Sizes.PropertyChanged -= OnSizesChanged;
+        _watching?.Cancel();
+    }
+
+    private void OnSizesChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        Rebuild();
+        OnPropertyChanged(nameof(ViewedTitle));
+    }
+
+    /// <summary>The tiles from the last answer of the server, without the boxes the slider hides. A picture
+    /// whose only differences are hidden boxes is no longer one where the two differ.</summary>
+    private void Rebuild()
+    {
+        if (_result is not { } result) return;
+        var hidden = 0;
+        var assets = result.Assets.Select(asset =>
+        {
+            var boxes = asset.Boxes.Where(box => box.Region.Box is { Count: 4 } region && Sizes.Shows(region)).ToList();
+            hidden += asset.Boxes.Count - boxes.Count;
+            return asset with
+            {
+                Boxes = boxes,
+                Both = boxes.Count(box => box.Side == ComparedSide.Both),
+                OnlyFirst = boxes.Count(box => box.Side == ComparedSide.First),
+                OnlySecond = boxes.Count(box => box.Side == ComparedSide.Second),
+                Open = boxes.Count(box => box.Side != ComparedSide.Both && box.Answer is null),
+            };
+        }).ToList();
+        _byAsset = assets.ToDictionary(asset => asset.Asset.Id);
+        SizeNote = hidden == 0 ? null : string.Create(CultureInfo.InvariantCulture,
+            $"{hidden} small boxes hidden.   Shown: {assets.Sum(a => a.OnlyFirst)} only the first, {assets.Sum(a => a.OnlySecond)} only the second, {assets.Sum(a => a.Open)} not judged yet.");
+
+        var known = _all.ToDictionary(tile => tile.Asset.Id);
+        var (firstName, secondName) = (Name(result.First), Name(result.Second));
+        // The pictures with the most still to decide first.
+        _all = [.. assets.OrderByDescending(asset => asset.Open).ThenByDescending(asset => asset.OnlyFirst + asset.OnlySecond).ThenBy(asset => asset.Asset.Id)
+            .Select(asset =>
+            {
+                var tile = known.GetValueOrDefault(asset.Asset.Id) ?? new AssetTileViewModel(asset.Asset, pictures, opened => Viewed = opened) { CountInBadge = false };
+                var boxes = asset.Boxes.Select(box => Mark(box, firstName, secondName)).ToList();
+                if (!boxes.SequenceEqual(tile.Boxes)) tile.Boxes = boxes;
+                tile.BadgeText = asset.OnlyFirst + asset.OnlySecond == 0 ? null
+                    : string.Join("  ", new[] { asset.OnlyFirst > 0 ? $"1st +{asset.OnlyFirst}" : null, asset.OnlySecond > 0 ? $"2nd +{asset.OnlySecond}" : null }.Where(part => part is not null))
+                      + (asset.Open == 0 ? "  ✓" : "");
+                return tile;
+            })];
+        Show();
+    }
 
     /// <summary>Runs may still be going: ask again every two seconds while this place is open.</summary>
     private async Task WatchAsync(CancellationToken ct)
@@ -164,23 +225,8 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
             }
             _loaded = (a.Run.Id, b.Run.Id);
             _settled = result.First.Waiting + result.First.Working + result.Second.Waiting + result.Second.Working == 0;
-            _byAsset = result.Assets.ToDictionary(asset => asset.Asset.Id);
-
-            var known = _all.ToDictionary(tile => tile.Asset.Id);
-            var (firstName, secondName) = (Name(result.First), Name(result.Second));
-            // The pictures with the most disagreement first.
-            _all = [.. result.Assets.OrderByDescending(asset => asset.Open).ThenByDescending(asset => asset.OnlyFirst + asset.OnlySecond).ThenBy(asset => asset.Asset.Id)
-                .Select(asset =>
-                {
-                    var tile = known.GetValueOrDefault(asset.Asset.Id) ?? new AssetTileViewModel(asset.Asset, pictures, opened => Viewed = opened) { CountInBadge = false };
-                    var boxes = asset.Boxes.Where(box => box.Region.Box is { Count: 4 }).Select(box => Mark(box, firstName, secondName)).ToList();
-                    if (!boxes.SequenceEqual(tile.Boxes)) tile.Boxes = boxes;
-                    tile.BadgeText = asset.OnlyFirst + asset.OnlySecond == 0 ? null
-                        : string.Join("  ", new[] { asset.OnlyFirst > 0 ? $"1st +{asset.OnlyFirst}" : null, asset.OnlySecond > 0 ? $"2nd +{asset.OnlySecond}" : null }.Where(part => part is not null))
-                          + (asset.Open == 0 ? "  ✓" : "");
-                    return tile;
-                })];
-            Show();
+            _result = result;
+            Rebuild();
 
             // Both lines change together, so the two are never shown from different moments.
             var (firstScore, secondScore) = (await client.ScoreAsync(a.Run.Id), await client.ScoreAsync(b.Run.Id));
@@ -234,6 +280,8 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
     {
         _all = [];
         _byAsset = [];
+        _result = null;
+        SizeNote = null;
         _loaded = null;
         _settled = false;
         Viewed = null;

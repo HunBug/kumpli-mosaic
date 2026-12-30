@@ -32,6 +32,15 @@
                 <Button Content="Judge the differences (J)" Command="{Binding JudgeCommand}"
                         ToolTip.Tip="Opens Verify on what these two runs disagree on: say which one is right, face by face." />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="Hides smaller boxes. Only from view: they stay unjudged and count for nothing.">
+                    <TextBlock Text="Smallest face" VerticalAlignment="Center" />
+                    <Slider Minimum="0" Maximum="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Width="140" Focusable="False"
+                            Value="{Binding Sizes.MinPercent}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Sizes.Label}" VerticalAlignment="Center" MinWidth="170" Opacity="0.8" />
+                </StackPanel>
+                <TextBlock Text="{Binding SizeNote}" VerticalAlignment="Center" Opacity="0.8" />
+            </StackPanel>
             <TextBlock Opacity="0.7" FontSize="11"
                        Text="Dashed: guesses (amber both found it, blue only the first, pink only the second).   Solid: judged by a person (green a face, red not a face, grey ignored).   ✓: every difference of the file is judged.   Most still to decide first." />
             <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />

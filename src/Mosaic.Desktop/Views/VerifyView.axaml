@@ -36,8 +36,12 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,14,4">
                     <TextBlock Text="Show" VerticalAlignment="Center" />
                     <ComboBox ItemsSource="{Binding ShowOptions}" SelectedIndex="{Binding ShowIndex}" Focusable="False" MinWidth="90" />
-                    <ComboBox ItemsSource="{Binding SizeOptions}" SelectedIndex="{Binding SizeIndex}" Focusable="False"
-                              ToolTip.Tip="Leave small faces out of the list (crowds). They stay unjudged and count for nothing." />
+                    <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="Hides smaller boxes. Only from view: they stay unjudged and count for nothing.">
+                        <TextBlock Text="Smallest face" VerticalAlignment="Center" />
+                        <Slider Minimum="0" Maximum="15" TickFrequency="0.5" IsSnapToTickEnabled="True" Width="140" Focusable="False"
+                                Value="{Binding Sizes.MinPercent}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Sizes.Label}" VerticalAlignment="Center" MinWidth="170" Opacity="0.8" />
+                    </StackPanel>
                     <ComboBox ItemsSource="{Binding OrderOptions}" SelectedIndex="{Binding OrderIndex}" Focusable="False" />
                     <CheckBox Content="Only differences" IsChecked="{Binding OnlyDifferences}" IsVisible="{Binding IsPair}" Focusable="False" />
                     <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />

@@ -13,7 +13,7 @@ Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev te
 | 2.2 InsightFace | Done, on the CPU and **on the GPU of neolinux**: the 2004 sample in 114 seconds, 82 ms a photo (CPU: 784 ms), the same 1,186 faces box for box, 512 MB of GPU memory |
 | 2.3 Runs and Results places | Done |
 | 3.1 Persons and facts | Done (ahead of order) |
-| 3.2 Verify | Built; Boo tried it; **reworked from his feedback; waiting for his second try** |
+| 3.2 Verify | Done. Boo tried it, it was reworked from his feedback, he validated it. A slider hides small boxes in Verify and Compare |
 | 4.1 Scoring | Done for boxes, with "ignore". Right or wrong person waits for a tool that names faces |
 | 4.2 Second face tool | Done: YuNet + SFace. On 2004 (Boo's run 4): 1,449 faces, 346 that InsightFace does not have, many of them wrong |
 | 4.3 Compare | Done but for GPU memory in the table and differences in names. Judging goes through Verify (J) |
@@ -83,6 +83,10 @@ Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev te
   of 8,000.
 
 ## Ideas (not in the plan)
+
+- A face in a photo where no tool found anything cannot be drawn: the photo never shows up in Verify. Boo has not
+  met the case yet. It needs a way to open any photo of the sample for drawing.
+- The slider for the smallest face is forgotten when the app closes.
 
 - Hash and read large videos in one pass with progress; a first scan of the whole archive over sshfs will take
   long, so scan on lara itself once deployed.

@@ -76,7 +76,7 @@ public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
 /// The Verify place: go through what a run found, or what two runs disagree on, and say what is true. Every
 /// answer is a fact; facts are only ever added, so "undo" and "change my mind" add facts too.
 /// </summary>
-public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
+public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pictures, BoxFilter? sizes = null) : ViewModelBase, IPlace
 {
     public override IReadOnlyList<Tip> Tips { get; } =
     [
@@ -92,6 +92,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("P / F2", "type a name; Enter takes the first name shown; Ctrl+Enter always a new person; Esc leaves"),
         new("Click a box on the photo", "judge that one"),
         new("Drag on the photo", "draw a face: over a guess it corrects the box, elsewhere it is a missed face"),
+        new("Slider: smallest face", "hides smaller boxes from the list and the photo; they stay unjudged"),
         new("O", "other boxes on / off"),
         new("F5", "load again"),
         new("J in Compare", "brings the differences of two runs here"),
@@ -143,13 +144,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [ObservableProperty]
     public partial bool OnlyDifferences { get; set; } = true;
 
-    public IReadOnlyList<string> SizeOptions { get; } = ["Any size", "2 % of the photo and larger", "4 % and larger", "8 % and larger"];
-
-    private static readonly double[] Sizes = [0, 0.02, 0.04, 0.08];
-
     /// <summary>Faces smaller than this are left out of the list (crowds). They stay guesses and count for nothing.</summary>
-    [ObservableProperty]
-    public partial int SizeIndex { get; set; }
+    public BoxFilter Sizes { get; } = sizes ?? new BoxFilter();
 
     public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo"];
 
@@ -238,8 +234,6 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
 
     partial void OnOnlyDifferencesChanged(bool value) => Filter();
 
-    partial void OnSizeIndexChanged(int value) => Filter();
-
     partial void OnOrderIndexChanged(int value)
     {
         if (_picking) return;
@@ -265,7 +259,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         OnPropertyChanged(nameof(CurrentRow));
     }
 
-    private bool BigEnough(FaceTileViewModel tile) => tile.Size >= Sizes[Math.Clamp(SizeIndex, 0, Sizes.Length - 1)];
+    private bool BigEnough(FaceTileViewModel tile) => Sizes.Shows(tile.Region.Box!);
 
     private void ShowBoxes()
     {
@@ -288,11 +282,16 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     }
 
     // No asking again while this place is open: the list must not move under the hands. F5 asks again.
-    public void Enter() => _ = RefreshAsync();
-
-    public void Leave()
+    public void Enter()
     {
+        Sizes.PropertyChanged -= OnSizesChanged;
+        Sizes.PropertyChanged += OnSizesChanged;
+        _ = RefreshAsync();
     }
+
+    public void Leave() => Sizes.PropertyChanged -= OnSizesChanged;
+
+    private void OnSizesChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Filter();
 
     /// <summary>Asked from the Compare place: go through what these two runs disagree on, starting at this photo.</summary>
     public void OpenPair(long first, long second, long? assetId) => _asked = (first, second, assetId);

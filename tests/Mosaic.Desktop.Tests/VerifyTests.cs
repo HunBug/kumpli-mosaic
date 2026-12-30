@@ -194,7 +194,8 @@ public class VerifyTests(PostgresFixture postgres)
         Assert.Equal(9, verify.Rows.SelectMany(row => row.Tiles).Count());
 
         // ---- Small faces are left out of the list, and of the photo beside it ----
-        verify.SizeIndex = 2;   // 4 % of the photo and larger
+        verify.Sizes.MinPercent = 4;   // the slider: 4 % of the photo and larger
+        Assert.Same(verify.Sizes, main.Compare.Sizes);   // one slider for both places
         Assert.Equal(6, verify.Rows.SelectMany(row => row.Tiles).Count());
         Assert.Equal("0 of 6 faces judged: 0 faces, 0 not faces, 0 ignored.   0 named.   0 drawn by hand.   3 left out.", verify.Summary);
         Assert.Equal(2, verify.CurrentBoxes.Count);

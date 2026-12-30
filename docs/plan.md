@@ -92,11 +92,11 @@ Done ahead of 2.2 and 2.3 on 2026-12-29, because it needs no real model and is t
   facts files into an empty database and gets every fact back.
 - **Not now:** any screen, scoring, other kinds of fact than faces.
 
-### [ ] 3.2 The Verify place
+### [x] 3.2 The Verify place
 
 **Built 2026-12-30. Boo tried it the same day and it was reworked from what he found** (the box in question was
-hard to find, crowds, heads from behind, bad boxes, no way to judge a difference). **Waiting for his second try
-before it is ticked.** Now also: ignore, "the rest of this photo", To do / Judged / All, small faces left out, a
+hard to find, crowds, heads from behind, bad boxes, no way to judge a difference). **Boo tried it again and said
+it is validated (2026-12-30).** Now also: a slider for the smallest face shown (shared with Compare), ignore, "the rest of this photo", To do / Judged / All, small faces left out, a
 click on a box, a drawn box that corrects a guess, and the differences of two runs as the list. The rules for
 judging are in `docs/judging.md`. Measured on the 2004 run (1,186 faces in 696 photos): the list loads in 0.1 to
 0.5 seconds, a crop takes 50 ms the first time. Not built: going through one large face at a time without the grid.

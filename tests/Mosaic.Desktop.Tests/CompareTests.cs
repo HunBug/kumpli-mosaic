@@ -108,6 +108,16 @@ public class CompareTests(PostgresFixture postgres)
 
         // ---- "Which of the two is right?" J opens Verify on exactly the differences ----
         var differing = compare.Rows.SelectMany(row => row.Tiles).Single().Asset.Id;
+
+        // ---- The slider hides small boxes: here the only difference, so the two no longer differ ----
+        compare.Sizes.MinPercent = 15;      // the corner thing is 20 % of the photo: still shown
+        Assert.Single(compare.Rows.SelectMany(row => row.Tiles));
+        Assert.Null(compare.SizeNote);
+        compare.Sizes.MinPercent = 25;      // now it is too small; the faces (30 %) are still shown
+        Assert.Empty(compare.Rows);
+        Assert.StartsWith("1 small boxes hidden.   Shown: 0 only the first, 0 only the second, 0 not judged yet.", compare.SizeNote);
+        compare.Sizes.MinPercent = 0;
+        Assert.Single(compare.Rows.SelectMany(row => row.Tiles));
         window.KeyPressQwerty(PhysicalKey.J, RawInputModifiers.None);
         var verify = main.Verify;
         Assert.Same(verify, main.Current);

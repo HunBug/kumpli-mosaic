@@ -14,8 +14,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         Samples = new SamplesViewModel(client, pictures);
         Runs = new RunsViewModel(client);
         Results = new ResultsViewModel(client, pictures);
-        Compare = new CompareViewModel(client, pictures);
-        Verify = new VerifyViewModel(client, pictures);
+        var sizes = new BoxFilter();   // one slider for both: what is hidden in Compare is hidden in Verify
+        Compare = new CompareViewModel(client, pictures, sizes);
+        Verify = new VerifyViewModel(client, pictures, sizes);
         Places =
         [
             new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", Verify),
