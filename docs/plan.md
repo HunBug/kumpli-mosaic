@@ -94,6 +94,10 @@ Done ahead of 2.2 and 2.3 on 2026-12-29, because it needs no real model and is t
 
 ### [ ] 3.2 The Verify place
 
+**Built 2026-12-30, waiting for Boo to try it on the 2004 run before it is ticked.** Measured on that run (1,186
+faces in 696 photos): the list loads in 0.1 to 0.5 seconds, a crop takes 50 ms the first time. Not built:
+going through one large face at a time without the grid (the photo beside the grid shows the surroundings instead).
+
 - **Goal:** a large verified set after one evening.
 - **Done when:** Boo can go through the faces of a run one by one or as a grid of crops, the least certain first,
   and with keys only: confirm, reject, name (pick or make a person), skip, undo; a face the model missed can be

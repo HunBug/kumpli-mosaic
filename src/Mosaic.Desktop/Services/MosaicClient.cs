@@ -8,9 +8,12 @@ namespace Mosaic.Desktop.Services;
 public sealed class MosaicApiException(string message) : Exception(message);
 
 /// <summary>The desktop app's only way to the data: the server's API.</summary>
-public sealed class MosaicClient(HttpClient http, string serverName)
+public sealed class MosaicClient(HttpClient http, string serverName, string? user = null)
 {
     public string ServerName { get; } = serverName;
+
+    /// <summary>Who is sitting at this app. Written into every fact made here.</summary>
+    public string User { get; } = string.IsNullOrWhiteSpace(user) ? Environment.UserName : user.Trim();
 
     public static HttpClient CreateHttpClient(DesktopSettings settings)
     {
@@ -87,6 +90,37 @@ public sealed class MosaicClient(HttpClient http, string serverName)
 
     public Task<RunComparisonDto> CompareAsync(long first, long second, CancellationToken ct = default) =>
         GetAsync<RunComparisonDto>($"runs/{first}/compare/{second}", ct);
+
+    public Task<RunReviewDto> ReviewAsync(long runId, CancellationToken ct = default) => GetAsync<RunReviewDto>($"runs/{runId}/review", ct);
+
+    public async Task<byte[]> CropAsync(long assetId, IReadOnlyList<double> box, CancellationToken ct = default)
+    {
+        var numbers = string.Join(',', box.Select(value => value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
+        var response = await SendAsync(() => http.GetAsync($"assets/{assetId}/crop?box={numbers}", ct));
+        await EnsureOkAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public Task<List<PersonDto>> PersonsAsync(CancellationToken ct = default) => GetAsync<List<PersonDto>>("persons", ct);
+
+    public async Task<PersonDto> CreatePersonAsync(string name, CancellationToken ct = default)
+    {
+        var response = await SendAsync(() => http.PostAsJsonAsync("persons", new CreatePersonRequest(name), ct));
+        await EnsureOkAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<PersonDto>(ct))!;
+    }
+
+    /// <summary>States a fact as the person at this app.</summary>
+    public async Task<FactDto> AddFactAsync(CreateFactRequest request, CancellationToken ct = default)
+    {
+        var response = await SendAsync(() => http.PostAsJsonAsync("facts", request with { By = User }, ct));
+        await EnsureOkAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<FactDto>(ct))!;
+    }
+
+    /// <summary>Takes a fact back. Nothing is removed: the undo is a fact too.</summary>
+    public async Task WithdrawFactAsync(long factId, CancellationToken ct = default) =>
+        await EnsureOkAsync(await SendAsync(() => http.PostAsync($"facts/{factId}/withdraw?by={Uri.EscapeDataString(User)}", null, ct)), ct);
 
     private async Task<T> GetAsync<T>(string url, CancellationToken ct, bool acceptAnyStatus = false)
     {

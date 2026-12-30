@@ -2,6 +2,7 @@ using System.Text.Json;
 using Dapper;
 using Mosaic.Contracts;
 using Mosaic.Core;
+using Mosaic.Server.Facts;
 using Mosaic.Server.Runs;
 using Npgsql;
 
@@ -190,6 +191,52 @@ public static class RunEndpoints
                 """, new { id, assetId }, cancellationToken: ct));
             return rows.Select(f => new StoredFindingDto(f.Id, f.RunId, f.AssetId, f.Kind,
                 f.Region is null ? null : JsonSerializer.Deserialize<RegionDto>(f.Region, Json), f.Score, JsonDocument.Parse(f.Data).RootElement, f.EmbeddingModel));
+        });
+
+        // What a run found of one kind, each with what a person already said about that place, plus the
+        // places a person marked that the run did not find. The Verify place works from this.
+        app.MapGet("/runs/{id:long}/review", async (long id, string? kind, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
+        {
+            var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var run = await conn.QuerySingleOrDefaultAsync<RunRow>(new CommandDefinition(
+                RunSelect + " where r.id = @id", new { id }, cancellationToken: ct));
+            if (run is null) return Endpoints.Problem(404, "No such run.");
+
+            var assets = (await conn.QueryAsync<AssetDto>(new CommandDefinition($"""
+                select {Endpoints.AssetColumns}
+                  from run_item i join asset a on a.id = i.asset_id {Endpoints.BestDateJoin}
+                 where i.run_id = @id and i.state = 'done'
+                """, new { id }, cancellationToken: ct))).ToDictionary(a => a.Id);
+            var findings = (await conn.QueryAsync<(long Id, long AssetId, string Region, double? Score)>(new CommandDefinition("""
+                select id, asset_id, region::text, score::float8 from finding
+                 where run_id = @id and kind = @what and region ? 'box' order by id
+                """, new { id, what }, cancellationToken: ct)))
+                .Select(f => (f.Id, f.AssetId, f.Score, Region: JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!))
+                .Where(f => Box.FromArray(f.Region.Box) is not null && assets.ContainsKey(f.AssetId))
+                .ToLookup(f => f.AssetId);
+            var current = (await facts.CurrentForAssetsAsync(assets.Keys, ct))
+                .Where(f => Box.FromArray(f.Region?.Box) is not null).ToLookup(f => (f.AssetId, f.Kind));
+
+            static Box BoxOf(RegionDto region) => Box.FromArray(region.Box)!.Value;
+            var items = new List<ReviewItemDto>();
+            foreach (var asset in assets.Values)
+            {
+                var found = findings[asset.Id].ToList();
+                var judged = current[(asset.Id, what)].ToList();
+                var match = BoxMatching.Match([.. found.Select(f => BoxOf(f.Region))], [.. judged.Select(f => BoxOf(f.Region!))]);
+                var judgement = match.Pairs.ToDictionary(pair => pair.First, pair => judged[pair.Second]);
+                // A place a person confirmed that the run has nothing on: the run missed it.
+                var missed = match.OnlySecond.Select(i => judged[i]).Where(f => f.Answer == FactAnswer.Yes).ToList();
+
+                var places = found.Select((f, i) => (FindingId: (long?)f.Id, f.Region, f.Score, Judgement: judgement.GetValueOrDefault(i)))
+                    .Concat(missed.Select(f => (FindingId: (long?)null, Region: f.Region!, Score: (double?)null, Judgement: (FactDto?)f))).ToList();
+                var named = what == FactKind.Face ? current[(asset.Id, FactKind.Person)].Where(f => f.Answer == FactAnswer.Yes).ToList() : [];
+                var who = BoxMatching.Match([.. places.Select(p => BoxOf(p.Region))], [.. named.Select(f => BoxOf(f.Region!))])
+                    .Pairs.ToDictionary(pair => pair.First, pair => named[pair.Second]);
+                items.AddRange(places.Select((p, i) => new ReviewItemDto(p.FindingId, asset, p.Region, p.Score, p.Judgement, who.GetValueOrDefault(i))));
+            }
+            return Results.Ok(new RunReviewDto(run.ToDto(), what, items));
         });
 
         // Where two runs agree and where they do not, on the files both have finished.

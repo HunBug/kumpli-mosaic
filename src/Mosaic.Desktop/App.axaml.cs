@@ -16,7 +16,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var settings = DesktopSettings.Load();
-            var client = new MosaicClient(MosaicClient.CreateHttpClient(settings), settings.Server);
+            var client = new MosaicClient(MosaicClient.CreateHttpClient(settings), settings.Server, settings.User);
             var pictures = new PictureCache(client, settings.CacheDir);
             desktop.MainWindow = new MainWindow { DataContext = new MainWindowViewModel(client, pictures) };
         }

@@ -1,0 +1,80 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Mosaic.Desktop.ViewModels;
+
+namespace Mosaic.Desktop.Views;
+
+public partial class VerifyView : UserControl
+{
+    private const double RowHeight = 136;
+
+    public VerifyView()
+    {
+        InitializeComponent();
+        GridScroll.SizeChanged += (_, e) => (DataContext as VerifyViewModel)?.SetGridWidth(e.NewSize.Width);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (DataContext is VerifyViewModel viewModel) viewModel.PropertyChanged += OnViewModelChanged;
+        Focus();   // this place is worked with the keys
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (DataContext is VerifyViewModel viewModel) viewModel.PropertyChanged -= OnViewModelChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <summary>Keeps the current face in sight when the keys move it out of the shown rows.</summary>
+    private void OnViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(VerifyViewModel.CurrentRow) || sender is not VerifyViewModel viewModel) return;
+        var top = viewModel.CurrentRow * RowHeight;
+        if (top < GridScroll.Offset.Y) GridScroll.Offset = new Vector(0, top);
+        else if (top + RowHeight > GridScroll.Offset.Y + GridScroll.Viewport.Height)
+            GridScroll.Offset = new Vector(0, top + RowHeight - GridScroll.Viewport.Height);
+    }
+
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || DataContext is not VerifyViewModel viewModel) return;
+
+        // While a name is typed, letters are letters: only Enter and Escape mean something else.
+        if (e.Source is TextBox)
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) await viewModel.NameNewCommand.ExecuteAsync(null);
+                else await viewModel.NameCommand.ExecuteAsync(null);
+                Focus();
+            }
+            else if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                viewModel.NameText = "";
+                Focus();
+            }
+            return;
+        }
+
+        e.Handled = true;
+        switch (e.Key)
+        {
+            case Key.Y or Key.Enter: await viewModel.ConfirmCommand.ExecuteAsync(null); break;
+            case Key.N or Key.Delete: await viewModel.RejectCommand.ExecuteAsync(null); break;
+            case Key.U or Key.Z: await viewModel.UndoCommand.ExecuteAsync(null); break;
+            case Key.Space or Key.Right: viewModel.MoveCommand.Execute("next"); break;
+            case Key.Left or Key.Back: viewModel.MoveCommand.Execute("previous"); break;
+            case Key.Down: viewModel.MoveCommand.Execute("down"); break;
+            case Key.Up: viewModel.MoveCommand.Execute("up"); break;
+            case Key.P or Key.F2: NameBox.Focus(); break;
+            case Key.F5: await viewModel.RefreshCommand.ExecuteAsync(null); break;
+            default: e.Handled = false; break;
+        }
+    }
+}

@@ -8,6 +8,7 @@
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <ProjectReference Include="../Mosaic.Contracts/Mosaic.Contracts.csproj" />
+    <ProjectReference Include="../Mosaic.Core/Mosaic.Core.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Media.Imaging;
 using Mosaic.Contracts;
 
@@ -12,15 +13,26 @@ public sealed class PictureCache(MosaicClient client, string cacheDir)
     private readonly SemaphoreSlim _slots = new(6);
 
     /// <summary>The picture, or null when it cannot be shown (the reason is in <paramref name="onProblem"/>).</summary>
-    public async Task<Bitmap?> GetAsync(AssetDto asset, string size, Action<string>? onProblem = null, CancellationToken ct = default)
+    public Task<Bitmap?> GetAsync(AssetDto asset, string size, Action<string>? onProblem = null, CancellationToken ct = default) =>
+        LoadAsync(Path.Combine(cacheDir, size, asset.Sha256[..2], asset.Sha256 + ".jpg"),
+            () => client.ImageAsync(asset.Id, size, ct), onProblem, ct);
+
+    /// <summary>A small square around a box of the picture (a face with some room around it).</summary>
+    public Task<Bitmap?> GetCropAsync(AssetDto asset, IReadOnlyList<double> box, Action<string>? onProblem = null, CancellationToken ct = default)
     {
-        var file = Path.Combine(cacheDir, size, asset.Sha256[..2], asset.Sha256 + ".jpg");
+        var name = string.Join('_', box.Select(value => value.ToString("0.0000", CultureInfo.InvariantCulture)));
+        return LoadAsync(Path.Combine(cacheDir, "crops", asset.Sha256[..2], $"{asset.Sha256}-{name}.jpg"),
+            () => client.CropAsync(asset.Id, box, ct), onProblem, ct);
+    }
+
+    private async Task<Bitmap?> LoadAsync(string file, Func<Task<byte[]>> fetch, Action<string>? onProblem, CancellationToken ct)
+    {
         await _slots.WaitAsync(ct);
         try
         {
             if (!File.Exists(file))
             {
-                var bytes = await client.ImageAsync(asset.Id, size, ct);
+                var bytes = await fetch();
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
                 var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 await File.WriteAllBytesAsync(temp, bytes, ct);

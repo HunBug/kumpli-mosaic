@@ -128,6 +128,14 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
         return history ? facts : [.. facts.Where(f => f.IsCurrent)];
     }
 
+    /// <summary>The facts that hold now about any of these assets.</summary>
+    public Task<IReadOnlyList<FactDto>> CurrentForAssetsAsync(IReadOnlyCollection<long> assetIds, CancellationToken ct) =>
+        ListAsync("""
+            where f.asset_id = any(@ids) and f.answer <> 'withdrawn'
+              and not exists (select 1 from fact n where n.replaces = f.id)
+            order by f.id
+            """, new { ids = assetIds.ToArray() }, ct);
+
     private async Task<IReadOnlyList<FactDto>> ListAsync(string where, object parameters, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);

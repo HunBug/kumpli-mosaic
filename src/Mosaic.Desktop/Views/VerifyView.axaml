@@ -1,0 +1,99 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:c="using:Mosaic.Contracts"
+             xmlns:controls="using:Mosaic.Desktop.Controls"
+             x:Class="Mosaic.Desktop.Views.VerifyView"
+             x:DataType="vm:VerifyViewModel"
+             Focusable="True">
+    <Grid RowDefinitions="Auto,Auto,*" ColumnDefinitions="*,480">
+        <Border Grid.ColumnSpan="2" Background="#883A1010" Padding="10,6" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="OK" Command="{Binding DismissErrorCommand}" Padding="10,2" Focusable="False" />
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="10,10,10,6" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Run" VerticalAlignment="Center" />
+                <ComboBox ItemsSource="{Binding Runs}" SelectedItem="{Binding SelectedRun}" MinWidth="320" Focusable="False">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:RunRow"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox Content="Only what is not judged yet" IsChecked="{Binding OnlyUnjudged}" Focusable="False" />
+                <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
+            </StackPanel>
+            <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Opacity="0.7" FontSize="11" TextWrapping="Wrap"
+                       Text="Least certain first.   Dashed amber: a tool's guess.   Solid green: a face, said by a person.   Solid red: not a face, said by a person." />
+        </StackPanel>
+
+        <ScrollViewer x:Name="GridScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FaceRow">
+                        <ItemsControl ItemsSource="{Binding Tiles}" Height="136">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:FaceTileViewModel">
+                                    <Button Command="{Binding SelectCommand}" Width="112" Height="132" Margin="2" Padding="0"
+                                            Focusable="False" Background="#20FFFFFF" CornerRadius="3" ToolTip.Tip="{Binding Asset.FileName}">
+                                        <Grid RowDefinitions="112,*">
+                                            <Image Source="{Binding Crop^}" Stretch="UniformToFill" />
+                                            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="10" Margin="4"
+                                                       Foreground="#FFE0A0A0" VerticalAlignment="Center" TextAlignment="Center" />
+                                            <Rectangle Stroke="#FFFFC107" StrokeThickness="2" StrokeDashArray="4,3" IsVisible="{Binding IsGuess}" />
+                                            <Rectangle Stroke="#FF4CD964" StrokeThickness="3" IsVisible="{Binding IsFace}" />
+                                            <Rectangle Stroke="#FFE05050" StrokeThickness="3" IsVisible="{Binding IsNotFace}" />
+                                            <Border Background="#99000000" IsVisible="{Binding IsNotFace}" />
+                                            <Border Grid.RowSpan="2" BorderBrush="White" BorderThickness="3" CornerRadius="3" Margin="-3"
+                                                    IsVisible="{Binding IsCurrent}" />
+                                            <TextBlock Grid.Row="1" Text="{Binding Caption}" FontSize="11" HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="2" Grid.Column="1" Margin="6,0,10,10" IsVisible="{Binding HasCurrent}">
+            <TextBlock DockPanel.Dock="Top" Text="{Binding CurrentTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Face (Y)" Command="{Binding ConfirmCommand}" Focusable="False" />
+                    <Button Content="Not a face (N)" Command="{Binding RejectCommand}" Focusable="False" />
+                    <Button Content="Skip (Space)" Command="{Binding MoveCommand}" CommandParameter="next" Focusable="False" />
+                    <Button Content="Undo (U)" Command="{Binding UndoCommand}" Focusable="False" />
+                </StackPanel>
+                <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="Who is it? Press P, type, Enter" />
+                <ItemsControl ItemsSource="{Binding Suggestions}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="c:PersonDto">
+                            <Border Background="#28FFFFFF" CornerRadius="3" Padding="6,2" Margin="0,0,4,4">
+                                <TextBlock Text="{Binding Name}" FontSize="12" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Opacity="0.7" FontSize="11" TextWrapping="Wrap"
+                           Text="Enter takes the first name shown below, or makes the person when none fits.   Ctrl+Enter always makes a new person.   Esc leaves the name.   Arrows move.   A face the tool missed: drag a box around it on the photo with the mouse." />
+            </StackPanel>
+            <controls:BoxImage Source="{Binding CurrentPicture^}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Cursor="Cross" />
+        </DockPanel>
+    </Grid>
+</UserControl>

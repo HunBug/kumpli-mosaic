@@ -42,6 +42,11 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 34 | 2026-12-30 | Two runs are compared without facts: on the files both finished, boxes are paired by overlap (intersection over union, 0.4 or more is the same face, best pairs first, each box once). The same rule as scoring, in one place: `Mosaic.Core/BoxMatching.cs` | Boo: IoU is enough to catch the differences. One rule so "the same face" means the same in Compare and in the scores | Boo, AI |
 | 35 | 2026-12-30 | A run stays one tool on one sample. "Several detectors at once" is done in the desktop app: every ticked tool gets its own run on the same sample, with the same settings | Keeps the queue, the scores and deleting simple; the runs are compared as any two runs | AI, for Boo to confirm |
 | 36 | 2026-12-30 | In Compare everything is still dashed (all guesses): amber both found it, blue only the first run, pink only the second | Extends decision 30 | AI, for Boo to confirm |
+| 37 | 2026-12-30 | Verified is always solid: green for "a face", red for "not a face". A guess stays dashed amber | Extends decision 30: a "no" from a person is verified too and must not look like a guess | AI, for Boo to confirm |
+| 38 | 2026-12-30 | In Verify, naming a face adds two facts ("a face" and "this person"); "not a face" takes a name given before back; undo withdraws what the last key press added, after which the place is unjudged again. Judging never moves the tiles; the filter is applied only on load | Facts are only added, so undo is a fact too. A list that moves under the hands causes wrong answers | AI |
+| 39 | 2026-12-30 | Face crops are made by the server (`/assets/{id}/crop`, a 192 pixel square, 1.6 times the box) and kept in the derived folder | The desktop app cannot hold a thousand large photos in memory to cut from | AI |
+| 40 | 2026-12-30 | The Verify place does not ask the server again by itself (F5 does). The name written into facts is the desktop setting `User` (`MOSAIC_USER`), else the account name of the machine | The list must stay still while judging. Facts should say who stated them | AI |
+| 41 | 2026-12-30 | The desktop app may use `Mosaic.Core` for concepts (fact kinds and answers), not only `Mosaic.Contracts` | One definition of the words instead of copies | AI |
 
 ## Proposed (AI), to confirm while building
 

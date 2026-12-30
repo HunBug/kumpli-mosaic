@@ -126,6 +126,24 @@ public static class Endpoints
         });
 
         // The original bytes, for looking at and for tools that need them. Read-only by construction.
+        // A small square around a box of the picture: box=x,y,width,height as fractions.
+        app.MapGet("/assets/{id:long}/crop", async (long id, string? box, ImageStore images, CancellationToken ct) =>
+        {
+            var numbers = (box ?? "").Split(',').Select(part =>
+                double.TryParse(part, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : double.NaN).ToList();
+            if (Mosaic.Core.Box.FromArray(numbers) is not { } region || region.Problem() is not null)
+                return Problem(400, "A crop needs box=x,y,width,height as fractions of the picture.");
+            try
+            {
+                var path = await images.CropAsync(id, region, ct);
+                return path is null ? Problem(404, "No such asset.") : Results.File(path, "image/jpeg");
+            }
+            catch (ImageUnavailableException e)
+            {
+                return Problem(422, e.Message);
+            }
+        });
+
         app.MapGet("/assets/{id:long}/original", async (long id, NpgsqlDataSource db, ImageStore images, CancellationToken ct) =>
         {
             await using var conn = await db.OpenConnectionAsync(ct);
