@@ -91,6 +91,8 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
     public Task<RunComparisonDto> CompareAsync(long first, long second, CancellationToken ct = default) =>
         GetAsync<RunComparisonDto>($"runs/{first}/compare/{second}", ct);
 
+    public Task<RunScoreDto> ScoreAsync(long runId, CancellationToken ct = default) => GetAsync<RunScoreDto>($"runs/{runId}/score", ct);
+
     public Task<RunReviewDto> ReviewAsync(long runId, CancellationToken ct = default) => GetAsync<RunReviewDto>($"runs/{runId}/review", ct);
 
     public async Task<byte[]> CropAsync(long assetId, IReadOnlyList<double> box, CancellationToken ct = default)

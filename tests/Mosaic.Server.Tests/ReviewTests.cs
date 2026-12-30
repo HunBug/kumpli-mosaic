@@ -75,6 +75,40 @@ public class ReviewTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_run_is_scored_against_the_facts_whoever_found_the_faces_first()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync("faces");
+        var client = app.CreateClient();
+        var run = await RunAsync(client);
+
+        var nothingYet = (await client.GetFromJsonAsync<RunScoreDto>($"/runs/{run.Id}/score"))!;
+        Assert.Equal((0, 0, 0, 0, 6), (nothingYet.JudgedAssets, nothingYet.Right, nothingYet.Wrong, nothingYet.Missed, nothingYet.NotJudged));
+        Assert.Equal((null, null), (nothingYet.Precision, nothingYet.Recall));
+        Assert.Empty(nothingYet.Assets);
+
+        // In one picture a person says: Left is a face (drawn a little differently than the tool did),
+        // Right is not one, and there is a face below that the tool did not find.
+        var asset = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review"))!.Items.First(i => i.Asset.FileName == "mona-lisa.jpg").Asset.Id;
+        await AddAsync(client, new CreateFactRequest(asset, "face", "yes", new RegionDto([0.11, 0.10, 0.20, 0.22]), By: "boo"));
+        await AddAsync(client, new CreateFactRequest(asset, "face", "no", new RegionDto(Right), By: "boo"));
+        await AddAsync(client, new CreateFactRequest(asset, "face", "yes", new RegionDto(Below), By: "boo"));
+
+        var score = (await client.GetFromJsonAsync<RunScoreDto>($"/runs/{run.Id}/score"))!;
+        Assert.Equal((1, 1, 1, 1, 4), (score.JudgedAssets, score.Right, score.Wrong, score.Missed, score.NotJudged));
+        Assert.Equal((0.5, 0.5), (score.Precision, score.Recall));
+        var judged = score.Assets.Single();
+        Assert.Equal("mona-lisa.jpg", judged.Asset.FileName);
+        Assert.Equal([ScoredAs.Missed, ScoredAs.Right, ScoredAs.Wrong], judged.Boxes.Select(b => b.As).Order());
+        Assert.Equal(Below, judged.Boxes.Single(b => b.As == ScoredAs.Missed).Region.Box);
+
+        // The run can be deleted; the facts stay and score the next run.
+        await client.DeleteAsync($"/runs/{run.Id}");
+        Assert.Equal(3, (await client.GetFromJsonAsync<List<FactDto>>($"/assets/{asset}/facts"))!.Count);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/runs/{run.Id}/score")).StatusCode);
+    }
+
+    [Fact]
     public async Task A_crop_is_a_small_square_around_the_box_made_once()
     {
         await using var app = await MosaicApp.StartAsync(postgres);

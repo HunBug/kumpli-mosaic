@@ -103,6 +103,19 @@ public class CompareTests(PostgresFixture postgres)
         Assert.Contains("alpha 1   3 found in the compared files   2.00 s each", compare.FirstLine);
         Assert.Contains("beta 1   4 found in the compared files   0.30 s each", compare.SecondLine);
 
+        Assert.EndsWith("(nothing judged yet)", compare.FirstLine);
+
+        // A person says the corner thing is not a face and the face is one: both runs get numbers from that.
+        var differing = compare.Rows.SelectMany(row => row.Tiles).Single().Asset.Id;
+        await api.PostAsJsonAsync("/facts", new CreateFactRequest(differing, "face", "no", new RegionDto(Corner), By: "boo"));
+        await api.PostAsJsonAsync("/facts", new CreateFactRequest(differing, "face", "yes", new RegionDto(Face), By: "boo"));
+        compare.SwapCommand.Execute(null);
+        await UntilAsync(() => compare.FirstLine?.Contains("beta") == true && compare.FirstLine.Contains("judged:"), "the scores");
+        Assert.EndsWith("judged: 1 right, 1 wrong, 0 missed   precision 0.50   recall 1.00", compare.FirstLine);
+        Assert.EndsWith("judged: 1 right, 0 wrong, 0 missed   precision 1.00   recall 1.00", compare.SecondLine);
+        compare.SwapCommand.Execute(null);
+        await UntilAsync(() => compare.FirstLine?.Contains("alpha") == true && compare.FirstLine.Contains("judged:"), "the scores, swapped back");
+
         // Only the picture they differ in is shown, with what each side has.
         var tile = compare.Rows.SelectMany(row => row.Tiles).Single();
         Assert.Equal("2nd +1", tile.Badge);

@@ -9,3 +9,29 @@ public sealed record ReviewItemDto(long? FindingId, AssetDto Asset, RegionDto Re
 
 /// <summary>Everything a run found of one kind, held against the facts, for the Verify place.</summary>
 public sealed record RunReviewDto(RunDto Run, string Kind, IReadOnlyList<ReviewItemDto> Items);
+
+/// <summary>What became of one box when a run was held against the facts.</summary>
+public static class ScoredAs
+{
+    /// <summary>The run found it and a person confirmed it.</summary>
+    public const string Right = "right";
+    /// <summary>The run found it and a person said there is no such thing there.</summary>
+    public const string Wrong = "wrong";
+    /// <summary>A person confirmed it and the run has nothing there.</summary>
+    public const string Missed = "missed";
+    /// <summary>The run found it and nobody has looked yet. Counts neither for nor against the run.</summary>
+    public const string NotJudged = "not judged";
+}
+
+public sealed record ScoredBoxDto(string As, RegionDto Region, double? Score);
+
+public sealed record ScoredAssetDto(AssetDto Asset, int Right, int Wrong, int Missed, int NotJudged, IReadOnlyList<ScoredBoxDto> Boxes);
+
+/// <summary>A run in numbers, from the facts: the same rule for every tool, so runs can be compared.</summary>
+/// <param name="JudgedAssets">Files of the run with at least one fact of this kind. Only they are listed in <paramref name="Assets"/>.</param>
+/// <param name="NotJudged">Findings nobody has looked at, over all files of the run.</param>
+/// <param name="Precision">Of what the run found and a person judged, how much was right. Null when nothing was judged.</param>
+/// <param name="Recall">Of what a person confirmed, how much the run found. Null when nothing is confirmed.</param>
+public sealed record RunScoreDto(
+    RunDto Run, string Kind, double MinOverlap, int JudgedAssets, int Right, int Wrong, int Missed, int NotJudged,
+    double? Precision, double? Recall, IReadOnlyList<ScoredAssetDto> Assets);

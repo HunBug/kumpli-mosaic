@@ -109,8 +109,10 @@ going through one large face at a time without the grid (the photo beside the gr
 
 ### [ ] 4.1 Scoring
 
-**Partly done:** the rule for boxes is in `Mosaic.Core/Scoring.cs` with tests. Left: the API (numbers per run and the
-items behind each number) and right or wrong person.
+**Mostly done (2026-12-30):** the rule is in `Mosaic.Core` (`BoxMatching`, `Scoring`) with tests; `/runs/{id}/score`
+gives right, wrong, missed, not judged, precision and recall, and the boxes behind each number for every judged
+file; Compare shows the numbers of both runs. Left: right or wrong **person**, which needs a tool that names faces
+(step 5).
 
 - **Goal:** "better" becomes a number.
 - **Done when:** for any run the core computes, on the assets that have facts: found and right, found and wrong,
@@ -134,8 +136,8 @@ YuNet took 0.4 seconds a picture on the laptop CPU, InsightFace 3.
 
 **Partly done (2026-12-30), ahead of order:** two runs are compared box by box without facts (`/runs/{a}/compare/{b}`),
 the place shows the pictures they differ in (most disagreement first), each side's boxes in its own colour, the
-overlap of the boxes both found, and time per photo. Several tools can be started at once in Runs. Left: the
-score table (needs 4.1), GPU memory, verifying from here (needs 3.2), differences in names.
+overlap of the boxes both found, and time per photo. Several tools can be started at once in Runs. The scores of both runs are
+shown once facts exist. Left: GPU memory, judging a difference right there (now: go to Verify), differences in names.
 
 - **Goal:** Boo chooses between two tools because of what he sees.
 - **Done when:** two runs on the same sample are shown side by side on the same photo; the score table of both is

@@ -80,6 +80,7 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
 
     public void Enter()
     {
+        _settled = false;   // facts may have been added in Verify since: the scores are asked for again
         _watching?.Cancel();
         var watching = _watching = new CancellationTokenSource();
         _ = WatchAsync(watching.Token);
@@ -157,8 +158,10 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
                 })];
             Show();
 
-            FirstLine = Line("First", result.First, result.Both + result.OnlyFirst);
-            SecondLine = Line("Second", result.Second, result.Both + result.OnlySecond);
+            // Both lines change together, so the two are never shown from different moments.
+            var (firstScore, secondScore) = (await client.ScoreAsync(a.Run.Id), await client.ScoreAsync(b.Run.Id));
+            FirstLine = Line("First", result.First, result.Both + result.OnlyFirst) + Judged(firstScore);
+            SecondLine = Line("Second", result.Second, result.Both + result.OnlySecond) + Judged(secondScore);
             Summary = string.Create(CultureInfo.InvariantCulture,
                 $"{result.Compared} files done by both.   Both found {result.Both}") +
                 (result.AverageOverlap is { } overlap ? string.Create(CultureInfo.InvariantCulture, $" (boxes overlap {overlap:0.00} on average)") : "") +
@@ -180,6 +183,12 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
         $"{which}: #{run.Id} {run.Tool} {run.ToolVersion}   {found} found in the compared files") +
         (run.AverageMs is { } ms ? string.Create(CultureInfo.InvariantCulture, $"   {ms / 1000:0.00} s each") : "") +
         (run.Settings.GetRawText() is var settings and not "{}" ? "   settings " + settings : "");
+
+    /// <summary>The run against what a person said in Verify. Empty while nothing of it is judged.</summary>
+    private static string Judged(RunScoreDto score) => score.Right + score.Wrong + score.Missed == 0 ? "   (nothing judged yet)"
+        : string.Create(CultureInfo.InvariantCulture, $"   judged: {score.Right} right, {score.Wrong} wrong, {score.Missed} missed") +
+          (score.Precision is { } precision ? string.Create(CultureInfo.InvariantCulture, $"   precision {precision:0.00}") : "") +
+          (score.Recall is { } recall ? string.Create(CultureInfo.InvariantCulture, $"   recall {recall:0.00}") : "");
 
     private static BoxMark Mark(ComparedBoxDto box, string firstName, string secondName)
     {

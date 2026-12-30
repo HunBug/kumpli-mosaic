@@ -4,7 +4,7 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-30): **97 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-30): **98 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
@@ -14,9 +14,9 @@ Code exists and is tested (2026-12-30): **97 tests, all pass** (`scripts/dev tes
 | 2.3 Runs and Results places | Done |
 | 3.1 Persons and facts | Done (ahead of order) |
 | 3.2 Verify | Built, tested with the test paintings, timed on the real 2004 run. **Boo has not tried it yet** |
-| 4.1 Scoring | Only the rule for boxes in `Mosaic.Core`, with tests |
+| 4.1 Scoring | Done for boxes: `/runs/{id}/score`, shown in Compare. Right or wrong person waits for a tool that names faces |
 | 4.2 Second face tool | Done: YuNet + SFace (`tools/yunet`). **Not yet on our photos** |
-| 4.3 Compare | Partly: where two runs differ, without facts. No score table, no verifying from there yet |
+| 4.3 Compare | Mostly: where two runs differ, and each run's score from the facts. No judging from there yet (go to Verify) |
 
 ## Next
 
@@ -34,13 +34,15 @@ Code exists and is tested (2026-12-30): **97 tests, all pass** (`scripts/dev tes
      Enter. A face the tool missed: drag a box on the photo. The least certain come first (102 of the 1,186 have a
      score below 0.6).
    - Write here what you see: who misses what, what is slow or awkward with the keys.
-2. **Task 4.1**: the scoring API. With facts from Verify the two detectors get numbers (found, wrong, missed).
-3. Then the rest of 4.3: the score table in Compare, and judging a difference right there.
+   - After some judging, Compare shows for each run: right, wrong, missed, precision, recall.
+2. **Step 5**: grouping faces by their embeddings (5.1), so a whole group is named at once; then promote and
+   "who is this?" (5.2); Immich as a baseline (5.3).
+3. Small things left from step 4: judging a difference right in Compare; GPU memory in the table.
 
 ## What exists
 
 - `Mosaic.Server`: `/health`, `/roots`, `/scans`, `/assets/{id}` (+ `/image?size=thumb|view|work`, `/original`,
-  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `compare/{other}`),
+  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `compare/{other}`),
   `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Three migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
 - `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
@@ -90,3 +92,4 @@ Code exists and is tested (2026-12-30): **97 tests, all pass** (`scripts/dev tes
 | 2026-12-29 | 1.3 ticked by Boo. Tasks 2.2 (InsightFace, embeddings, GPU check) and 2.3 (Runs and Results places) done. 85 tests |
 | 2026-12-30 | Boo ran InsightFace on 2004: good. Task 4.2 (YuNet + SFace), several tools per Start, and the first part of 4.3 (Compare without facts). 93 tests |
 | 2026-12-30 | Task 3.2 built: the Verify place, `/runs/{id}/review`, face crops. 97 tests |
+| 2026-12-30 | Task 4.1 for boxes: `/runs/{id}/score`, the scores in Compare. 98 tests |

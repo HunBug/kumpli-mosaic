@@ -239,6 +239,58 @@ public static class RunEndpoints
             return Results.Ok(new RunReviewDto(run.ToDto(), what, items));
         });
 
+        // A run in numbers: its findings held against the facts, by the one rule in Mosaic.Core.
+        app.MapGet("/runs/{id:long}/score", async (long id, string? kind, double? minOverlap, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
+        {
+            var bar = minOverlap ?? BoxMatching.DefaultOverlap;
+            if (!(bar > 0 && bar <= 1)) return Endpoints.Problem(400, "The overlap that counts as the same must be above 0 and at most 1.");
+            var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var run = await conn.QuerySingleOrDefaultAsync<RunRow>(new CommandDefinition(
+                RunSelect + " where r.id = @id", new { id }, cancellationToken: ct));
+            if (run is null) return Endpoints.Problem(404, "No such run.");
+
+            var assets = (await conn.QueryAsync<AssetDto>(new CommandDefinition($"""
+                select {Endpoints.AssetColumns}
+                  from run_item i join asset a on a.id = i.asset_id {Endpoints.BestDateJoin}
+                 where i.run_id = @id and i.state = 'done' order by a.id
+                """, new { id }, cancellationToken: ct))).ToList();
+            var findings = (await conn.QueryAsync<(long AssetId, string Region, double? Score)>(new CommandDefinition("""
+                select asset_id, region::text, score::float8 from finding
+                 where run_id = @id and kind = @what and region ? 'box' order by id
+                """, new { id, what }, cancellationToken: ct)))
+                .Select(f => (f.AssetId, f.Score, Region: JsonSerializer.Deserialize<RegionDto>(f.Region, Json)!))
+                .Where(f => Box.FromArray(f.Region.Box) is not null)
+                .ToLookup(f => f.AssetId);
+            var current = (await facts.CurrentForAssetsAsync([.. assets.Select(a => a.Id)], ct))
+                .Where(f => f.Kind == what && Box.FromArray(f.Region?.Box) is not null).ToLookup(f => f.AssetId);
+
+            static Box BoxOf(RegionDto region) => Box.FromArray(region.Box)!.Value;
+            var total = BoxScore.Zero;
+            var scored = new List<ScoredAssetDto>();
+            foreach (var asset in assets)
+            {
+                var found = findings[asset.Id].ToList();
+                var confirmed = current[asset.Id].Where(f => f.Answer == FactAnswer.Yes).ToList();
+                var rejected = current[asset.Id].Where(f => f.Answer == FactAnswer.No).ToList();
+                var result = Scoring.Boxes([.. found.Select(f => BoxOf(f.Region))],
+                    [.. confirmed.Select(f => BoxOf(f.Region!))], [.. rejected.Select(f => BoxOf(f.Region!))], bar);
+                total += result.Score;
+                if (confirmed.Count + rejected.Count == 0) continue;
+                scored.Add(new ScoredAssetDto(asset, result.Score.Right, result.Score.Wrong, result.Score.Missed, result.Score.NotJudged,
+                [
+                    .. found.Select((f, i) => new ScoredBoxDto(result.Verdicts[i] switch
+                    {
+                        Verdict.Right => ScoredAs.Right, Verdict.Wrong => ScoredAs.Wrong, _ => ScoredAs.NotJudged,
+                    }, f.Region, f.Score)),
+                    .. result.MissedFacts.Select(i => new ScoredBoxDto(ScoredAs.Missed, confirmed[i].Region!, null)),
+                ]));
+            }
+            static double? Rounded(double? value) => value is { } number ? Math.Round(number, 4) : null;
+            return Results.Ok(new RunScoreDto(run.ToDto(), what, bar, scored.Count, total.Right, total.Wrong, total.Missed, total.NotJudged,
+                Rounded(total.Precision), Rounded(total.Recall), scored));
+        });
+
         // Where two runs agree and where they do not, on the files both have finished.
         app.MapGet("/runs/{first:long}/compare/{second:long}", async (long first, long second, string? kind, double? minOverlap, NpgsqlDataSource db, CancellationToken ct) =>
         {
