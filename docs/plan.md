@@ -208,6 +208,11 @@ corner of each tile, and a Label picker that keeps only the files with one label
   fixing what a labeller says**, as for faces: a label right or wrong, a box corrected, a missed thing drawn and
   labelled, a level for the photo set by hand; then the labeller scored from that. The same for any other tool
   that gives labels. This comes before a second labeller: without it nothing says which one is better.
+- **Boo after looking at the 2004 run (2026-12-31): "nudenet has too much mistakes. as a baseline it is ok, but we
+  need better model, or prepare for annotation and fine tunning".** So NudeNet stays as the baseline, and the way
+  on is: (1) judging and fixing labels in the app, which gives both a score for any labeller and data to train
+  on; (2) better models tried against that score; (3) fine-tuning a detector on the corrected boxes, if no ready
+  model is good enough. Export of the corrected boxes in a common format (YOLO or COCO) belongs to (1).
 - **Open, in this order when wanted:**
   - a second labeller of another family, to hold against the first (a classifier with classes like drawing /
     neutral / sexy / porn, or a tagger that gives a rating and tags), as with the two face tools;

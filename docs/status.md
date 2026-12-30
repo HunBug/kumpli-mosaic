@@ -59,6 +59,10 @@ On 2004: nudenet, photostats, siglip. It uses the server of Boo's open app sessi
 laptop (which has the new tools; neolinux's runner was started before they existed). Closing the app stops the
 server; the runs then wait and go on with the next `scripts/up`. **Write here what it gave.**
 
+The app was closed at 00:51, which stopped that server in the middle of the 2005 scan. Started again at 00:52 as
+`scripts/up --no-app --local` (log `data/logs/night-up.log`): neolinux got the new tools, so InsightFace runs as
+version `-2` (with age and sex) and siglip on the GPU. The scan of 2005 went on where it was.
+
 ## Next
 
 1. **Boo: run the labeller.** `scripts/up` (it installs the new tool on first start), Runs: tick `nudenet`, start it
