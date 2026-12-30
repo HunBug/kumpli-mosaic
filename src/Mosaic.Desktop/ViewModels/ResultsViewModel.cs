@@ -10,6 +10,12 @@ using Mosaic.Desktop.Services;
 namespace Mosaic.Desktop.ViewModels;
 
 /// <summary>The Results place: the pictures of a run's sample with what the run found drawn on them, also while it runs.</summary>
+/// <summary>A label a run gave, to show only the files that carry it. No label: every file.</summary>
+public sealed record LabelChoice(string? Label, int Files)
+{
+    public string Title => Label is null ? "(every label)" : $"{Label}  ({Files})";
+}
+
 public sealed partial class ResultsViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
 {
     public override IReadOnlyList<Tip> Tips { get; } =
@@ -18,6 +24,7 @@ public sealed partial class ResultsViewModel(MosaicClient client, PictureCache p
         new("→ / Space", "next picture"),
         new("← / Backspace", "previous picture"),
         new("Esc", "close the large picture"),
+        new("Label", "only the files a tool gave that label (a body part seen, a level); the tools that give labels list them here"),
         .. PictureLook.Tips,
     ];
 
@@ -43,6 +50,48 @@ public sealed partial class ResultsViewModel(MosaicClient client, PictureCache p
     [ObservableProperty]
     public partial bool OnlyWithFindings { get; set; }
 
+    /// <summary>The labels the run gave, each with the number of files that carry it. The first is "every label".</summary>
+    public ObservableCollection<LabelChoice> Labels { get; } = [];
+
+    /// <summary>Only the files that carry this label.</summary>
+    [ObservableProperty]
+    public partial LabelChoice? SelectedLabel { get; set; }
+
+    public bool HasLabels => Labels.Count > 1;
+
+    private bool _listing;
+
+    partial void OnSelectedLabelChanged(LabelChoice? value)
+    {
+        if (!_listing) Show();
+    }
+
+    /// <summary>The label a tool gave a finding in its data, when it gave one.</summary>
+    private static string? LabelOf(StoredFindingDto finding) =>
+        finding.Data.ValueKind == System.Text.Json.JsonValueKind.Object && finding.Data.TryGetProperty("label", out var label)
+        && label.ValueKind == System.Text.Json.JsonValueKind.String ? label.GetString() : null;
+
+    private void ListLabels()
+    {
+        var counted = _all.SelectMany(tile => tile.Labels).GroupBy(label => label).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => new LabelChoice(g.Key, g.Count())).ToList();
+        if (counted.SequenceEqual(Labels.Skip(1))) return;
+        var chosen = SelectedLabel?.Label;
+        _listing = true;
+        try
+        {
+            Labels.Clear();
+            Labels.Add(new LabelChoice(null, 0));
+            foreach (var choice in counted) Labels.Add(choice);
+            SelectedLabel = Labels.FirstOrDefault(choice => choice.Label == chosen) ?? Labels[0];
+        }
+        finally
+        {
+            _listing = false;
+        }
+        OnPropertyChanged(nameof(HasLabels));
+    }
+
     [ObservableProperty]
     public partial string? Error { get; set; }
 
@@ -56,7 +105,7 @@ public sealed partial class ResultsViewModel(MosaicClient client, PictureCache p
     public bool IsViewing => Viewed is not null;
 
     public string ViewedTitle => Viewed is { } tile
-        ? $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}   {tile.Boxes.Count} found"
+        ? $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}   {tile.Boxes.Count} found" + (tile.Whole is null ? "" : "   " + tile.Whole)
         : "";
 
     partial void OnViewedChanged(AssetTileViewModel? value) =>
@@ -129,9 +178,17 @@ public sealed partial class ResultsViewModel(MosaicClient client, PictureCache p
             {
                 var boxes = byAsset[tile.Asset.Id].Where(f => f.Region?.Box is { Count: 4 }).Select(f => new BoxMark(
                     f.Region!.Box![0], f.Region.Box[1], f.Region.Box[2], f.Region.Box[3],
-                    f.Kind + (f.Score is { } score ? score.ToString(" 0.00", CultureInfo.InvariantCulture) : ""))).ToList();
+                    (LabelOf(f) ?? f.Kind) + (f.Score is { } score ? score.ToString(" 0.00", CultureInfo.InvariantCulture) : ""))).ToList();
                 if (boxes.Count != tile.Boxes.Count || !boxes.SequenceEqual(tile.Boxes)) tile.Boxes = boxes;
+                tile.Labels = [.. byAsset[tile.Asset.Id].Select(LabelOf).OfType<string>().Distinct()];
+                // What a tool says of the photo as a whole (no box): shown in words, and its label in the corner of the tile.
+                var whole = byAsset[tile.Asset.Id].Where(f => f.Region?.Box is null).ToList();
+                tile.Whole = whole.Count == 0 ? null : string.Join("   ", whole.Select(f =>
+                    (LabelOf(f) ?? f.Kind) + (f.Score is { } score and > 0 ? score.ToString(" 0.00", CultureInfo.InvariantCulture) : "")));
+                var corner = whole.Select(LabelOf).OfType<string>().FirstOrDefault();
+                tile.BadgeText = corner is null ? null : corner.StartsWith("level: ", StringComparison.Ordinal) ? corner["level: ".Length..] : corner;
             }
+            ListLabels();
             Show();
             var withFindings = _all.Count(tile => tile.Boxes.Count > 0);
             Summary = string.Create(CultureInfo.InvariantCulture,
@@ -156,7 +213,9 @@ public sealed partial class ResultsViewModel(MosaicClient client, PictureCache p
     /// <summary>Rebuilds the rows only when the set of shown tiles changed, so the grid keeps its place while boxes arrive.</summary>
     private void Show(bool force = false)
     {
-        var shown = OnlyWithFindings ? _all.Where(tile => tile.Boxes.Count > 0).ToList() : _all;
+        var label = SelectedLabel?.Label;
+        var shown = OnlyWithFindings || label is not null
+            ? _all.Where(tile => (!OnlyWithFindings || tile.Boxes.Count > 0) && (label is null || tile.Labels.Contains(label))).ToList() : _all;
         if (!force && shown.SequenceEqual(_shown)) return;
         _shown = shown;
         Rows = [.. shown.Chunk(_columns).Select(chunk => new TileRow(chunk))];

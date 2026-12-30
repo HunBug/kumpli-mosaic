@@ -22,6 +22,13 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <CheckBox Content="Only files where something was found" IsChecked="{Binding OnlyWithFindings}" />
+                <TextBlock Text="Label" VerticalAlignment="Center" IsVisible="{Binding HasLabels}" />
+                <ComboBox ItemsSource="{Binding Labels}" SelectedItem="{Binding SelectedLabel}" MinWidth="220" IsVisible="{Binding HasLabels}"
+                          ToolTip.Tip="Only the files the run gave this label.">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LabelChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
                 <TextBlock VerticalAlignment="Center" Opacity="0.7" FontSize="11"
                            Text="Dashed amber: a tool's guess.   Solid green: verified by a person." />
             </StackPanel>

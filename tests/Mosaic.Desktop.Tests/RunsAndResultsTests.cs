@@ -150,6 +150,57 @@ public class RunsAndResultsTests(PostgresFixture postgres)
         window.Close();
     }
 
+    [AvaloniaFact]
+    public async Task A_tool_that_gives_labels_has_them_on_the_boxes_in_the_corner_and_as_a_filter()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync();
+        var api = app.CreateClient();
+        await api.PostAsJsonAsync("/samples", new CreateSampleRequest("faces", "fixtures", "faces"));
+        await api.PostAsJsonAsync("/runners/hello", new RunnerHelloRequest("the-desk", [new ToolInfo("labeller", "1", ["photo"], ["body", "nsfw"])]));
+        var sample = (await api.GetFromJsonAsync<List<SampleDto>>("/samples"))!.Single();
+        await api.PostAsJsonAsync("/runs", new CreateRunRequest("labeller", sample.Id));
+        var items = (await (await api.PostAsJsonAsync("/work/lease", new LeaseRequest("the-desk", 10))).Content.ReadFromJsonAsync<List<WorkItem>>())!
+            .OrderBy(item => item.AssetId).ToList();
+        static System.Text.Json.JsonElement Data(object data) => System.Text.Json.JsonSerializer.SerializeToElement(data);
+        // The first photo: two things seen and a level for the whole photo. The others: only the level "none".
+        await api.PostAsJsonAsync("/work/result", new WorkResult("the-desk", items[0].RunId, items[0].AssetId, true,
+        [
+            new FindingDto("body", new RegionDto([0.3, 0.4, 0.2, 0.2]), 0.81, Data(new { label = "belly, exposed", level = "mild" })),
+            new FindingDto("body", new RegionDto([0.3, 0.2, 0.3, 0.2]), 0.66, Data(new { label = "female breast, covered", level = "mild" })),
+            new FindingDto("nsfw", null, 0.81, Data(new { label = "level: mild", level = "mild" })),
+        ]));
+        foreach (var item in items.Skip(1))
+            await api.PostAsJsonAsync("/work/result", new WorkResult("the-desk", item.RunId, item.AssetId, true,
+                [new FindingDto("nsfw", null, 0, Data(new { label = "level: none", level = "none" }))]));
+
+        var client = new MosaicClient(app.CreateClient(), "the test server");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Results"));
+        var results = main.Results;
+        await UntilAsync(() => results.Labels.Count > 1, "the labels of the run");
+
+        Assert.Equal(["(every label)", "belly, exposed  (1)", "female breast, covered  (1)", "level: mild  (1)", "level: none  (2)"], results.Labels.Select(choice => choice.Title));
+        var tiles = results.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal(["mild", "none", "none"], tiles.Select(tile => tile.Badge));
+        Assert.Equal(["belly, exposed 0.81", "female breast, covered 0.66"], tiles[0].Boxes.Select(box => box.Label));
+        // The filter: only the files with that label.
+        results.SelectedLabel = results.Labels.Single(choice => choice.Label == "level: none");
+        Assert.Equal(tiles.Skip(1), results.Rows.SelectMany(row => row.Tiles));
+        results.SelectedLabel = results.Labels.Single(choice => choice.Label == "belly, exposed");
+        Assert.Same(tiles[0], results.Rows.SelectMany(row => row.Tiles).Single());
+        tiles[0].OpenCommand.Execute(null);
+        Assert.EndsWith("2 found   level: mild 0.81", results.ViewedTitle);
+        results.SelectedLabel = results.Labels[0];
+        Assert.Equal(3, results.Rows.SelectMany(row => row.Tiles).Count());
+        // A run of a tool without labels has no label picker.
+        Assert.True(results.HasLabels);
+        window.Close();
+    }
+
     [Fact]
     public void Boxes_follow_the_picture_whether_it_is_fitted_or_fills_the_tile()
     {

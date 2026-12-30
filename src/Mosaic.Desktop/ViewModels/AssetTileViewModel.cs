@@ -26,6 +26,12 @@ public sealed partial class AssetTileViewModel(AssetDto asset, PictureCache pict
     [NotifyPropertyChangedFor(nameof(Badge))]
     public partial IReadOnlyList<BoxMark> Boxes { get; set; } = [];
 
+    /// <summary>The labels a run gave this picture or something in it ("female breast, exposed", "level: nude"). Empty when the tool gives none.</summary>
+    public IReadOnlyList<string> Labels { get; set; } = [];
+
+    /// <summary>What a run said of the picture as a whole, in words. Null when nothing.</summary>
+    public string? Whole { get; set; }
+
     /// <summary>What the corner of the tile says instead of the number of boxes, in places that have more to say.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Badge))]
