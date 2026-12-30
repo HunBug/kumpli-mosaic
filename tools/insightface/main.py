@@ -31,7 +31,7 @@ def load(det_size):
             onnxruntime.preload_dlls()
         except Exception as e:  # noqa: BLE001 - whatever goes wrong here, the CPU still works
             log(f"the CUDA libraries could not be loaded: {e}")
-    app = FaceAnalysis(name="buffalo_l", root=HERE, allowed_modules=["detection", "recognition"], providers=providers)
+    app = FaceAnalysis(name="buffalo_l", root=HERE, allowed_modules=["detection", "recognition", "genderage"], providers=providers)
     app.prepare(ctx_id=0 if "CUDAExecutionProvider" in providers else -1, det_size=(det_size, det_size))
     # onnxruntime falls back to the CPU without failing when the GPU cannot be used. Say what really runs.
     used = app.models["detection"].session.get_providers()[0]
@@ -64,7 +64,11 @@ def find_faces(app, path, min_score):
             "kind": "face",
             "region": {"box": [x1 / width, y1 / height, (x2 - x1) / width, (y2 - y1) / height]},
             "score": round(score, 4),
-            "data": {"landmarks": [[round(float(x) / width, 5), round(float(y) / height, 5)] for x, y in face.kps]},
+            # age and sex are the model's guess from the face alone (the small "genderage" model of the pack):
+            # rough, often years off, kept as data for later (sorting a person's photos by time).
+            "data": {"landmarks": [[round(float(x) / width, 5), round(float(y) / height, 5)] for x, y in face.kps],
+                     "age": int(face.age) if face.age is not None else None,
+                     "sex": face.sex if face.gender is not None else None},
             "embedding": {"model": "arcface-w600k-r50", "vector": [round(float(v), 6) for v in face.normed_embedding]},
         })
     return findings

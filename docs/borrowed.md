@@ -34,6 +34,10 @@ libvips can), `exiftool` (MetadataExtractor reads what we need in-process; exift
 | opencv-python-headless, numpy | locked in `uv.lock` | Runs both models (OpenCV's own engine, CPU) | `tools/yunet` | Apache-2.0 / BSD-3 | - |
 | NudeNet detector | 3.4 (`320n.onnx`, inside the `nudenet` package) | Labels and boxes for what is seen of a body | `tools/nudenet` | **AGPL-3.0** / AGPL-3.0 | comes with the Python package, locked in `uv.lock` |
 | onnxruntime, opencv-python-headless, numpy | locked in `uv.lock` | Runs the model (CPU) | `tools/nudenet` | MIT / Apache-2.0 / BSD-3 | - |
+| SigLIP 2, picture half (ViT-B/16, 224) | revision `5f3fc291` of `immich-app/ViT-B-16-SigLIP2__webli` | One embedding per photo (768 numbers): search by words and similar photos, later | `tools/siglip` | - / Apache-2.0 | Hugging Face, Immich's ONNX export of Google's model; fetched and hash-checked by `uv run setup.py` into `tools/siglip/models/` |
+| onnxruntime / onnxruntime-gpu, opencv-python-headless, numpy | locked in `uv.lock` | Runs the model, on the GPU when there is one | `tools/siglip` | MIT / Apache-2.0 / BSD-3 | - |
+| opencv-python-headless, numpy | locked in `uv.lock` | Sharpness, brightness and a difference hash, no model | `tools/photostats` | Apache-2.0 / BSD-3 | - |
+| InsightFace `genderage` model (in `buffalo_l`) | 0.7.3 | A rough age and sex per face, since tool version `-2` | `tools/insightface` | as the pack: **non-commercial research use only** | same pack |
 
 ## Licence limits
 

@@ -1,0 +1,10 @@
+{
+  "name": "photostats",
+  "version": "1",
+  "reads": ["photo"],
+  "finds": ["quality"],
+  "gpuMemoryMb": 0,
+  "command": ["uv", "run", "--frozen", "--no-sync", "main.py"],
+  "startTimeoutSeconds": 60,
+  "itemTimeoutSeconds": 60
+}

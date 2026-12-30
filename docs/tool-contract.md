@@ -58,6 +58,7 @@ writes to standard error is its log. When its input ends, the tool exits.
 - **A label goes into `data.label`**, in plain words ("female breast, exposed", "level: nude"). The app shows it on
   the box and offers it as a filter in Results. A tool may give one finding with no region for the photo as a whole;
   its label is shown in the corner of the tile.
+- A finding with no region may carry an embedding too: one vector for the whole file (`tools/siglip`).
 - A finding may carry `"embedding": {"model": "<name>", "vector": [numbers]}`. The model name matters: only
   vectors of the same model are ever compared. The server keeps them in pgvector, apart from the finding.
 - **Only answers go to standard output.** Model libraries print while loading; a Python tool sends its own

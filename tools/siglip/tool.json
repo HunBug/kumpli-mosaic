@@ -1,0 +1,10 @@
+{
+  "name": "siglip",
+  "version": "siglip2-b16-webli-1",
+  "reads": ["photo"],
+  "finds": ["photo"],
+  "gpuMemoryMb": 1500,
+  "command": ["uv", "run", "--frozen", "--no-sync", "main.py"],
+  "startTimeoutSeconds": 180,
+  "itemTimeoutSeconds": 120
+}

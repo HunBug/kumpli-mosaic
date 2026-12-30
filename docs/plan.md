@@ -210,6 +210,22 @@ corner of each tile, and a Label picker that keeps only the files with one label
   - facts for labels ("this label is right / wrong"), so a labeller can be scored like a face tool;
   - labels in the views beyond Results (Samples, search by label).
 
+### [ ] 6.1b Data gathered ahead of its use
+
+Boo, 2026-12-31: tools may run now "even if it doesn't have proper UI, just runs, so we will have some ready data
+for later processing". Built for that, nothing in the app uses them yet beyond a label in Results:
+
+- `tools/siglip`: one embedding for the whole photo (SigLIP 2, 768 numbers, GPU or CPU). For later: search by
+  words (the half of the model that reads words is not fetched yet; it knows many languages), photos that look
+  alike, sorting by what is on a photo.
+- `tools/photostats`: sharpness, brightness, contrast and a 64-bit difference hash per photo, no model. For later:
+  near-duplicates, the best of a series, a "blurred" filter.
+- `tools/insightface` version `-2`: a rough age and sex per face in the finding's data. For later: a person's
+  photos in order of time.
+
+- **Open:** text in photos (OCR, with a model that reads Hungarian letters), objects and scenes as labels, a
+  caption per photo. And a use for each of the above.
+
 ### [ ] 6.2 Fix the tool contract
 
 - **Done when:** the contract is written down in `docs/tool-contract.md` from what the face tools, grouping, Immich
