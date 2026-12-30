@@ -44,10 +44,14 @@
                     </StackPanel>
                     <ComboBox ItemsSource="{Binding OrderOptions}" SelectedIndex="{Binding OrderIndex}" Focusable="False" />
                     <CheckBox Content="Only differences" IsChecked="{Binding OnlyDifferences}" IsVisible="{Binding IsPair}" Focusable="False" />
+                    <Button Content="Group (G)" Command="{Binding GroupCommand}" Focusable="False"
+                            ToolTip.Tip="Groups the faces of this run by who looks alike, so a whole group is named at once." />
                     <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
                 </StackPanel>
             </WrapPanel>
             <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding GroupNote}" Opacity="0.8" FontSize="12" TextTrimming="CharacterEllipsis"
+                       IsVisible="{Binding GroupNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <TextBlock Opacity="0.7" FontSize="11" TextWrapping="Wrap"
                        Text="Dashed: a tool's guess (amber; with two runs blue = only the first, pink = only the second).   Solid: said by a person (green a face, red not a face, grey ignored)." />
         </StackPanel>
@@ -78,6 +82,10 @@
                                             <Rectangle Stroke="#FFE05050" StrokeThickness="3" IsVisible="{Binding IsNotFace}" />
                                             <Rectangle Stroke="#FF9E9E9E" StrokeThickness="3" IsVisible="{Binding IsIgnored}" />
                                             <Border Background="#99000000" IsVisible="{Binding IsDimmed}" />
+                                            <Border VerticalAlignment="Top" HorizontalAlignment="Left" Background="#C0000000" Padding="4,0" CornerRadius="0,0,3,0"
+                                                    IsVisible="{Binding GroupText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                                <TextBlock Text="{Binding GroupText}" FontSize="10" />
+                                            </Border>
                                             <Border Grid.RowSpan="2" BorderBrush="White" BorderThickness="3" CornerRadius="3" Margin="-3"
                                                     IsVisible="{Binding IsCurrent}" />
                                             <TextBlock Grid.Row="1" Text="{Binding Caption}" FontSize="11" HorizontalAlignment="Center"
@@ -111,7 +119,7 @@
                     <Button Content="none is a face (Shift+N)" Command="{Binding RejectRestCommand}" Focusable="False" Margin="0,0,6,4" />
                     <Button Content="ignore (Shift+I)" Command="{Binding IgnoreRestCommand}" Focusable="False" Margin="0,0,6,4" />
                 </WrapPanel>
-                <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="Who is it? Press P, type, Enter" />
+                <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="Who is it? Press P, type, Enter (Shift+Enter: the whole group)" />
                 <ItemsControl ItemsSource="{Binding Suggestions}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>

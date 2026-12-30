@@ -49,7 +49,8 @@ public partial class VerifyView : UserControl
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) await viewModel.NameNewCommand.ExecuteAsync(null);
+                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) await viewModel.NameGroupCommand.ExecuteAsync(null);
+                else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) await viewModel.NameNewCommand.ExecuteAsync(null);
                 else await viewModel.NameCommand.ExecuteAsync(null);
                 Focus();
             }
@@ -73,6 +74,9 @@ public partial class VerifyView : UserControl
             case Key.N or Key.Delete: await viewModel.RejectCommand.ExecuteAsync(null); break;
             case Key.I: await viewModel.IgnoreCommand.ExecuteAsync(null); break;
             case Key.O: viewModel.ShowOthers = !viewModel.ShowOthers; break;
+            case Key.G: await viewModel.GroupCommand.ExecuteAsync(null); break;
+            case Key.PageDown: viewModel.StepGroupCommand.Execute("next"); break;
+            case Key.PageUp: viewModel.StepGroupCommand.Execute("previous"); break;
             case Key.U or Key.Z: await viewModel.UndoCommand.ExecuteAsync(null); break;
             case Key.Space or Key.Right: viewModel.MoveCommand.Execute("next"); break;
             case Key.Left or Key.Back: viewModel.MoveCommand.Execute("previous"); break;

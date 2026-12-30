@@ -186,7 +186,8 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
     {
         try
         {
-            var runs = await client.RunsAsync();
+            // A grouping is a run too, but there is nothing to compare in it.
+            var runs = (await client.RunsAsync()).Where(run => run.Tool != BuiltInTool.GroupFaces).ToList();
             if (!runs.SequenceEqual(Runs.Select(row => row.Run), RunIdAndState.Instance))
             {
                 var (first, second) = (First?.Run.Id, Second?.Run.Id);

@@ -95,6 +95,14 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
 
     public Task<RunReviewDto> ReviewAsync(long runId, CancellationToken ct = default) => GetAsync<RunReviewDto>($"runs/{runId}/review", ct);
 
+    /// <summary>Groups the faces of a run by their embeddings. The result is a run of its own; the review of the run then carries the groups.</summary>
+    public async Task<GroupingDto> GroupAsync(long runId, GroupRequest? request = null, CancellationToken ct = default)
+    {
+        var response = await SendAsync(() => http.PostAsJsonAsync($"runs/{runId}/group", request ?? new GroupRequest(), ct));
+        await EnsureOkAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<GroupingDto>(ct))!;
+    }
+
     /// <summary>What either of two runs found, each place with what a person said about it.</summary>
     public Task<RunReviewDto> ReviewPairAsync(long first, long second, CancellationToken ct = default) =>
         GetAsync<RunReviewDto>($"runs/{first}/compare/{second}/review", ct);

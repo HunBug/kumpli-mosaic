@@ -61,3 +61,21 @@ public sealed record WorkItem(long RunId, long AssetId, string Sha256, string Me
 
 public sealed record WorkResult(
     string Runner, long RunId, long AssetId, bool Ok, IReadOnlyList<FindingDto>? Findings = null, string? Error = null, int DurationMs = 0);
+
+/// <summary>Tools the server runs itself, because they work on a whole run and not file by file.</summary>
+public static class BuiltInTool
+{
+    /// <summary>Groups the faces of a run by their embeddings. Its findings are of kind "group".</summary>
+    public const string GroupFaces = "group-faces";
+    public const string GroupFacesVersion = "dbscan-1";
+}
+
+/// <param name="MaxDistance">How far apart two faces may be and still be neighbours (cosine distance, 0 to 2). Empty: the usual value for the model.</param>
+/// <param name="MinFaces">How many faces near each other make a group. Empty: 3.</param>
+public sealed record GroupRequest(double? MaxDistance = null, int? MinFaces = null);
+
+/// <summary>What grouping a run's faces gave. The grouping is a run of its own, so it can be redone and deleted.</summary>
+/// <param name="Run">The grouping run.</param>
+/// <param name="Faces">Faces of the source run that have an embedding.</param>
+/// <param name="Grouped">How many of them are in a group.</param>
+public sealed record GroupingDto(RunDto Run, long SourceRun, string Model, double MaxDistance, int MinFaces, int Faces, int Groups, int Grouped, int Largest);

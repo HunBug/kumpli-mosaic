@@ -39,8 +39,18 @@ public class VerifyTests(PostgresFixture postgres)
 
     /// <summary>A finished run that found two faces in each of the three pictures, with six different scores.</summary>
     /// <param name="tiny">Also a very small box in each picture, as in a crowd.</param>
-    private static async Task RunAsync(HttpClient api, bool tiny = false)
+    /// <param name="alike">The first face of every picture is the same person (alike embeddings); the second is somebody else each time.</param>
+    private static async Task RunAsync(HttpClient api, bool tiny = false, bool alike = false)
     {
+        EmbeddingDto? Along(int axis, float tilt = 0)
+        {
+            if (!alike) return null;
+            var v = new float[4];
+            v[axis] = MathF.Cos(tilt);
+            v[(axis + 1) % 4] = MathF.Sin(tilt);
+            return new EmbeddingDto("test-model", v);
+        }
+
         await api.PostAsJsonAsync("/samples", new CreateSampleRequest("faces", "fixtures", "faces"));
         await api.PostAsJsonAsync("/runners/hello", new RunnerHelloRequest("the-desk", [new ToolInfo("facefinder", "1", ["photo"], ["face"])]));
         var sample = (await api.GetFromJsonAsync<List<SampleDto>>("/samples"))!.Single();
@@ -51,8 +61,8 @@ public class VerifyTests(PostgresFixture postgres)
         {
             List<FindingDto> found =
             [
-                new FindingDto("face", new RegionDto([0.35, 0.14, 0.25, 0.21]), 0.90 + n * 0.01),
-                new FindingDto("face", new RegionDto([0.62, 0.55, 0.2, 0.2]), 0.50 + n * 0.01),
+                new FindingDto("face", new RegionDto([0.35, 0.14, 0.25, 0.21]), 0.90 + n * 0.01, Embedding: Along(0, n * 0.05f)),
+                new FindingDto("face", new RegionDto([0.62, 0.55, 0.2, 0.2]), 0.50 + n * 0.01, Embedding: Along(n + 1)),
             ];
             if (tiny) found.Add(new FindingDto("face", new RegionDto([0.05, 0.05, 0.03, 0.03]), 0.70));
             await api.PostAsJsonAsync("/work/result", new WorkResult("the-desk", item.RunId, item.AssetId, true, found));
@@ -262,6 +272,66 @@ public class VerifyTests(PostgresFixture postgres)
     }
 
     [AvaloniaFact]
+    public async Task Group_the_faces_and_name_a_whole_group_at_once()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync();
+        var api = app.CreateClient();
+        await RunAsync(api, alike: true);
+        var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Verify"));
+        var verify = main.Verify;
+        await UntilAsync(() => verify.Rows.Count > 0, "the faces");
+        Assert.All(verify.Rows.SelectMany(row => row.Tiles), tile => Assert.Null(tile.Group));
+
+        // ---- G: grouped, and shown group by group ----
+        window.KeyPressQwerty(PhysicalKey.G, RawInputModifiers.None);
+        await UntilAsync(() => verify.GroupNote?.StartsWith("1 groups") == true && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null), "the groups");
+        Assert.StartsWith("1 groups; 3 of 6 faces are in one, the largest has 3.", verify.GroupNote);
+        Assert.Equal(2, verify.OrderIndex);
+        var tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal([0, 0, 0, null, null, null], tiles.Select(tile => tile.Group));
+        Assert.Equal(["g1", "g1", "g1", null, null, null], tiles.Select(tile => tile.GroupText));
+        Assert.Equal([0.92, 0.91, 0.90, 0.50, 0.51, 0.52], tiles.Select(tile => Math.Round(tile.Score!.Value, 2)));   // in a group the surest first
+        Assert.EndsWith("group 1: 3 faces", verify.CurrentTitle);
+        Assert.Single(verify.Runs);                                         // the grouping is a run, but not one to verify
+        Assert.Equal(2, (await api.GetFromJsonAsync<List<RunDto>>("/runs"))!.Count);
+
+        // ---- One of the group is somebody else: taken out first. Then the name goes to the rest, one fact per face. ----
+        tiles[2].SelectCommand.Execute(null);
+        await verify.RejectCommand.ExecuteAsync(null);
+        tiles[0].SelectCommand.Execute(null);
+        window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.None);
+        window.KeyTextInput("Maa");
+        await UntilAsync(() => verify.NameText == "Maa", "the typed name");
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.Shift);
+        await UntilAsync(() => tiles[0].Person is not null && tiles[1].Person is not null, "the names of the group");
+        Assert.Equal([("Maa", true), ("Maa", true), ("not a face", false)], tiles.Take(3).Select(tile => (tile.Caption, tile.IsFace)));
+        Assert.All(tiles.Skip(3), tile => Assert.True(tile.IsGuess));       // nobody outside the group
+        Assert.Same(tiles[3], verify.Current);                              // on to what comes after the group
+        Assert.Single((await api.GetFromJsonAsync<List<PersonDto>>("/persons"))!);
+        Assert.Equal(["face", "person"], (await FactsAsync(api, tiles[0].Asset.Id)).Select(f => f.Kind).Order());
+        Assert.Equal(["face", "person"], (await FactsAsync(api, tiles[1].Asset.Id)).Select(f => f.Kind).Order());
+        await UntilAsync(() => verify.CurrentPicture!.IsCompleted && tiles.All(tile => tile.Crop.IsCompleted), "the pictures");
+        Screenshot(window, "verify-groups");
+
+        // PgUp goes back to the start of the group before; one undo takes the whole group's names back.
+        window.KeyPressQwerty(PhysicalKey.PageUp, RawInputModifiers.None);
+        Assert.Same(tiles[0], verify.Current);
+        window.KeyPressQwerty(PhysicalKey.PageDown, RawInputModifiers.None);
+        Assert.Same(tiles[3], verify.Current);
+        await verify.UndoCommand.ExecuteAsync(null);
+        Assert.All(tiles.Take(2), tile => Assert.True(tile.IsGuess && tile.Person is null));
+        Assert.Empty(await FactsAsync(api, tiles[0].Asset.Id));
+        Assert.True(tiles[2].IsNotFace);                                    // the earlier answer is not touched
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Every_screen_lists_what_can_be_done_on_it_at_the_bottom()
     {
         await using var app = await MosaicApp.StartAsync(postgres);
@@ -281,7 +351,7 @@ public class VerifyTests(PostgresFixture postgres)
         }
         // Every key the Verify place answers to is among its tips.
         var keys = string.Join(" ", main.Verify.Tips.Select(tip => tip.Keys));
-        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
+        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "G", "PgDn", "Shift+Enter", "Slider", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
         Screenshot(window, "tips");
         window.Close();
     }

@@ -23,6 +23,11 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     /// <summary>When two runs are gone through together: who found this (see <see cref="ComparedSide"/>). Otherwise null.</summary>
     public string? Side { get; } = item.Side;
 
+    /// <summary>The group the grouping put this face in (0 is the largest), or null.</summary>
+    public int? Group { get; } = item.Group;
+
+    public string? GroupText => Group is { } g ? string.Create(CultureInfo.InvariantCulture, $"g{g + 1}") : null;
+
     public Task<Bitmap?> Crop => _crop ??= pictures.GetCropAsync(Asset, Region.Box!, problem => Problem = problem);
 
     [ObservableProperty]
@@ -90,6 +95,9 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("↑ ↓", "a row up or down"),
         new("U / Z", "undo the last answer"),
         new("P / F2", "type a name; Enter takes the first name shown; Ctrl+Enter always a new person; Esc leaves"),
+        new("G", "group the faces of the run by who looks alike; then shown group by group"),
+        new("PgDn / PgUp", "next / previous group"),
+        new("Shift+Enter in the name", "the name goes to the whole group (take the odd ones out first with N, I or their own name)"),
         new("Click a box on the photo", "judge that one"),
         new("Drag on the photo", "draw a face: over a guess it corrects the box, elsewhere it is a missed face"),
         new("Slider: smallest face", "hides smaller boxes from the list and the photo; they stay unjudged"),
@@ -147,7 +155,11 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     /// <summary>Faces smaller than this are left out of the list (crowds). They stay guesses and count for nothing.</summary>
     public BoxFilter Sizes { get; } = sizes ?? new BoxFilter();
 
-    public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo"];
+    public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo", "Group by group"];
+
+    /// <summary>What the last grouping gave, in words.</summary>
+    [ObservableProperty]
+    public partial string? GroupNote { get; set; }
 
     [ObservableProperty]
     public partial int OrderIndex { get; set; }
@@ -177,7 +189,10 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     public partial IReadOnlyList<BoxMark> CurrentBoxes { get; set; } = [];
 
     public string CurrentTitle => Current is not { } tile ? ""
-        : $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}".TrimEnd();
+        : $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}{InGroup(tile)}".TrimEnd();
+
+    private string InGroup(FaceTileViewModel tile) => tile.Group is not { } g ? ""
+        : string.Create(CultureInfo.InvariantCulture, $"   group {g + 1}: {_all.Count(other => other.Group == g)} faces");
 
     private string Who(FaceTileViewModel tile) => tile.Side switch
     {
@@ -328,7 +343,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     {
         try
         {
-            var runs = await client.RunsAsync();
+            // A grouping is a run too, but it has no faces of its own to judge.
+            var runs = (await client.RunsAsync()).Where(run => run.Tool != BuiltInTool.GroupFaces).ToList();
             var asked = _asked;
             _asked = null;
             var changed = !runs.Select(r => r.Id).SequenceEqual(Runs.Select(r => r.Run.Id));
@@ -384,6 +400,14 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         {
             // The least certain first: that is where a tool is most often wrong. What was drawn by hand comes last.
             _all = [.. _all.OrderBy(tile => tile.Score ?? double.MaxValue).ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
+            return;
+        }
+        if (OrderIndex == 2)
+        {
+            // Group by group, the largest first; in a group the surest first, so its odd ones come last.
+            // What is in no group follows, the least certain first.
+            _all = [.. _all.OrderBy(tile => tile.Group ?? int.MaxValue).ThenByDescending(tile => tile.Group is null ? 0 : tile.Score ?? 0)
+                .ThenBy(tile => tile.Score ?? double.MaxValue).ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
             return;
         }
         // Photo by photo: the photos with the most still to decide first; in a photo the differences first, then left to right.
@@ -522,6 +546,107 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             }
             await GiveNameAsync(tile, who);
         });
+    }
+
+    /// <summary>
+    /// "All of these are …": the name goes to every face of the current one's group that is in the list and
+    /// has no answer against it (not rejected, not ignored, not named already). One fact per face, one undo.
+    /// Faces that do not belong are taken out first: N, I, or their own name.
+    /// </summary>
+    [RelayCommand]
+    private async Task NameGroupAsync()
+    {
+        var typed = NameText.Trim();
+        if (Current is not { } tile || typed.Length == 0) return;
+        if (tile.Group is null)
+        {
+            await NameAsync();
+            return;
+        }
+        await GuardAsync(async () =>
+        {
+            var who = _persons.FirstOrDefault(p => string.Equals(p.Name, typed, StringComparison.CurrentCultureIgnoreCase))
+                ?? Suggestions.FirstOrDefault();
+            if (who is null)
+            {
+                who = await client.CreatePersonAsync(typed);
+                _persons = [.. _persons.Append(who).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
+            }
+            var changes = new List<Change>();
+            try
+            {
+                foreach (var member in _shown.Where(other => other.Group == tile.Group && !other.IsDimmed && other.Person is null).ToList())
+                {
+                    long? judgement = null;
+                    if (!member.IsFace)
+                    {
+                        member.Judgement = await AddAsync(member, FactKind.Face, FactAnswer.Yes, null, member.Judgement?.Id);
+                        judgement = member.Judgement.Id;
+                    }
+                    member.Person = await AddAsync(member, FactKind.Person, FactAnswer.Yes, who.Id, null);
+                    changes.Add(new Change(member, judgement, member.Person.Id));
+                }
+            }
+            finally
+            {
+                if (changes.Count > 0) _done.Add(new Done(changes, false));
+            }
+            NameText = "";
+            ShowBoxes();
+            Count();
+            MoveGroup(1);
+        });
+    }
+
+    /// <summary>Groups the faces of the run by how alike they are, and shows them group by group.</summary>
+    [RelayCommand]
+    private async Task GroupAsync()
+    {
+        if (SelectedRun is not { } row) return;
+        await GuardAsync(async () =>
+        {
+            GroupNote = "Grouping…";
+            try
+            {
+                var made = await client.GroupAsync(row.Run.Id);
+                GroupNote = string.Create(CultureInfo.InvariantCulture,
+                    $"{made.Groups} groups; {made.Grouped} of {made.Faces} faces are in one, the largest has {made.Largest}.   (faces at most {made.MaxDistance:0.##} apart, at least {made.MinFaces} together)");
+            }
+            catch (MosaicApiException)
+            {
+                GroupNote = null;
+                throw;
+            }
+            _picking = true;
+            (Other, OrderIndex) = (null, 2);
+            _picking = false;
+            await RefreshAsync();
+        });
+    }
+
+    /// <summary>To the first face of the next (or the previous) group in the list.</summary>
+    [RelayCommand]
+    private void StepGroup(string direction) => MoveGroup(direction == "previous" ? -1 : 1);
+
+    private void MoveGroup(int by)
+    {
+        if (Current is not { } tile) return;
+        var at = _shown.IndexOf(tile);
+        if (by > 0)
+        {
+            var next = _shown.Skip(at + 1).FirstOrDefault(other => other.Group != tile.Group);
+            if (next is not null) Current = next;
+            return;
+        }
+        // Back: to the start of this group, or from there to the start of the one before.
+        var start = at;
+        while (start > 0 && _shown[start - 1].Group == tile.Group) start--;
+        if (start == at && at > 0)
+        {
+            start = at - 1;
+            while (start > 0 && _shown[start - 1].Group == _shown[at - 1].Group) start--;
+        }
+        Current = _shown[start];
     }
 
     /// <summary>Always a new person, also when a known name fits what is typed (two people with the same first name).</summary>

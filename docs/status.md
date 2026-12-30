@@ -4,7 +4,7 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-30): **109 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
@@ -17,28 +17,26 @@ Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev te
 | 4.1 Scoring | Done for boxes, with "ignore". Right or wrong person waits for a tool that names faces |
 | 4.2 Second face tool | Done: YuNet + SFace. On 2004 (Boo's run 4): 1,449 faces, 346 that InsightFace does not have, many of them wrong |
 | 4.3 Compare | Done but for GPU memory in the table and differences in names. Judging goes through Verify (J) |
+| 5.1 Grouping | Built, tried on the 2004 run for its numbers (26 groups, the largest 387 faces). **Boo has not tried it yet** |
 | neolinux as a runner, `scripts/up` | Done for development (decision 46). Not task 7.1: the centre is still the laptop |
 
 ## Next
 
-1. **Boo: the second try.** One command now: `scripts/up` (it builds, updates neolinux, starts all, and stops
-   all when the app is closed). Then:
-   - Compare, runs 3 and 4: press **J**. Verify opens on the 424 open differences, photo by photo. The 346
-     boxes only YuNet has are pink; where a photo is full of them, **Shift+N** rejects the rest of the photo.
-   - Read `docs/judging.md` once: Face, Not a face, Ignore, and what to do with heads from behind, double
-     boxes, bad boxes and crowds. Say where a rule feels wrong.
-   - Decisions 42 to 47 in `docs/decisions.md` are the AI's and wait for a yes or no. The one that matters
-     most is 42: the third answer "ignore".
-   - Write here what is still awkward.
-2. **Step 5**: grouping faces by their embeddings (5.1), so a whole group is named at once; then promote, default
-   tools per kind and "who is this?" (5.2); Immich as a baseline (5.3).
+1. **Boo: try grouping.** `scripts/up`, then Verify, run 3 (InsightFace on 2004). It is grouped already (run 8,
+   faces at most 0.5 apart); G groups again. Order "Group by group". Look through a group, take the odd ones out
+   (N, I, or their own name), then P, a name, **Shift+Enter**: the whole group gets the name. Things to tell:
+   - Are the two big groups (387 and 163 faces) one person each, or mixed?
+   - Is one person split over several groups? Joining groups is not built: name each with the same name.
+2. **5.2**: "who is this?" for a face from the verified persons; a run marked as the one the views use; default
+   tools per kind. **5.3**: Immich as a baseline.
 3. A third face detector, if YuNet stays this noisy: SCRFD at another size, or a YOLO face model.
-4. Small things left from step 4: GPU memory in the Compare table.
+4. Small things: GPU memory in the Compare table; grouping settings in the app; the slider's value kept.
+5. Decisions 42 to 47 and 49 to 51 in `docs/decisions.md` are the AI's and wait for a yes or no.
 
 ## What exists
 
 - `Mosaic.Server`: `/health`, `/roots`, `/scans`, `/assets/{id}` (+ `/image?size=thumb|view|work`, `/original`,
-  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `compare/{other}`, `compare/{other}/review`),
+  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `group`, `compare/{other}`, `compare/{other}/review`),
   `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Five migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
 - `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
@@ -46,14 +44,15 @@ Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev te
   while it runs), Compare (two runs, the pictures they differ in, each side's boxes in its own colour, judged
   boxes solid, open differences first; J opens Verify on them), Verify (the faces of a run, or the differences of
   two runs, as a grid of crops; face, not a face, ignore, name, skip and undo with the keys; an answer for the
-  rest of a photo; the box in question lit on the photo; a missed or badly boxed face is drawn on the photo).
+  rest of a photo; the box in question lit on the photo; a missed or badly boxed face is drawn on the photo;
+  grouping, and a name for a whole group). Every screen lists its keys at the bottom. One slider hides small boxes.
 - `scripts/up`: everything at once and stopped again; `scripts/tools-setup`: a machine's tools made ready;
   `dev/runners.local`: the other machines (now: neolinux).
 - `tools/insightface`: faces with box, score, five landmarks and a 512-number embedding.
 - `tools/yunet`: faces with box, score, five landmarks and a 128-number embedding. Another model family, CPU only.
 - `tools/standin`: invents boxes; can be told to fail, crash, hang or return a bad box. Used by the tests.
 - `Mosaic.Core`: media types, dates from file names, `Box` and overlap, fact kinds, box matching (one rule for
-  scoring and comparing), the scoring rule.
+  scoring and comparing), the scoring rule, grouping by embeddings.
 
 ## Facts about the surroundings
 
@@ -71,6 +70,9 @@ Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev te
 ## Broken or unfinished
 
 - Nothing is known to be broken.
+- Grouping compares every face with every other: fine for thousands, too slow and too large for the whole
+  archive. It will need the pgvector index then.
+- The development database holds runs made while building: 5 and 6 (GPU checks), 8 (grouping of run 3).
 - A remote runner started by `scripts/up` gets every photo of a run over SSH from the laptop, which reads it from
   lara over sshfs: fine for a sample, the wrong way round for the whole archive (task 7.1).
 - `scripts/up` was tried without the desktop app (`--no-app`). With the app it has not been run yet.
@@ -103,3 +105,4 @@ Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev te
 | 2026-12-30 | Task 3.2 built: the Verify place, `/runs/{id}/review`, face crops. 97 tests |
 | 2026-12-30 | Task 4.1 for boxes: `/runs/{id}/score`, the scores in Compare. 98 tests |
 | 2026-12-30 | Boo's first try of Verify and Compare. Reworked: ignore, rest of a photo, differences judged in Verify, the box in question lit. `scripts/up`; neolinux as a GPU runner (82 ms a photo). 102 tests |
+| 2026-12-30 | Boo validated Verify and Compare: 3.2 ticked. Tips on every screen, the slider for the smallest face, task 5.1 built (grouping in the server, a name for a whole group). 109 tests |

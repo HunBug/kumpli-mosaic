@@ -154,6 +154,13 @@ differences in names.
 
 ### [ ] 5.1 Grouping as a tool
 
+**Built 2026-12-30, waiting for Boo to try it.** The server groups the faces of a run itself (decision 50: C#, not a
+Python tool, but stored as a run). In Verify: G groups, the faces are shown group by group, PgDn/PgUp step through
+the groups, Shift+Enter in the name gives the name to the whole group (one fact per face, one undo); the odd ones
+are taken out first with N, I or their own name. On the 2004 InsightFace run: 26 groups, 734 of 1,186 faces in one,
+sizes 387, 163, 29, 24, 24, 18, 15, then small; 0.3 seconds. Not built: joining two groups, settings in the app
+(the API takes them), grouping across runs or over the whole archive.
+
 - **Done when:** a tool reads the embeddings of a run and writes "these faces belong together" findings; the Verify
   place offers a whole group to name or split at once; naming through a group writes one fact per face.
 

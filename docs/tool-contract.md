@@ -67,5 +67,6 @@ writes to standard error is its log. When its input ends, the tool exits.
 
 ## Not settled yet
 
-Files a tool makes (face crops), tools that read another tool's findings (grouping), batches of files per request,
+Files a tool makes (face crops), tools that read another tool's findings (grouping is done by the server itself for
+now, decision 50), batches of files per request,
 how a tool's model files get onto a runner (now: `scripts/tools-setup` runs each tool's `setup.py` once per machine).
