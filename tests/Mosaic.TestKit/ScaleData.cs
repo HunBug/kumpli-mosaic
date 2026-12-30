@@ -14,8 +14,9 @@ public static class ScaleData
     /// <summary>How many faces the scale tests are asked to make. 0: they do nothing.</summary>
     public static int Faces => int.TryParse(Environment.GetEnvironmentVariable("MOSAIC_SCALE_FACES"), CultureInfo.InvariantCulture, out var n) ? n : 0;
 
-    private const int Dims = 128;
-    private const string Model = "scale-128";
+    /// <summary>How many numbers a made-up face has: 128 unless MOSAIC_SCALE_DIMS says otherwise (InsightFace has 512).</summary>
+    private static readonly int Dims = int.TryParse(Environment.GetEnvironmentVariable("MOSAIC_SCALE_DIMS"), CultureInfo.InvariantCulture, out var d) && d > 1 ? d : 128;
+    private static readonly string Model = "scale-" + Dims.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Fills a database with a finished run of made-up faces. A part of them is named already.</summary>
     /// <returns>The run, and the person with the most faces.</returns>
@@ -77,7 +78,7 @@ public static class ScaleData
                 double length = 0;
                 for (var i = 0; i < Dims; i++)
                 {
-                    face[i] = centre[i] + (random.NextDouble() * 2 - 1) * 0.1;
+                    face[i] = centre[i] + (random.NextDouble() * 2 - 1) * 0.1 * Math.Sqrt(128.0 / Dims);
                     length += face[i] * face[i];
                 }
                 length = Math.Sqrt(length);

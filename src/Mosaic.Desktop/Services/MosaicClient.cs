@@ -17,13 +17,27 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
 
     public static HttpClient CreateHttpClient(DesktopSettings settings)
     {
-        var http = new HttpClient { BaseAddress = new Uri(settings.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(60) };
+        // Long on purpose: grouping a very big run is one request of a minute or more. Whether the server is
+        // there at all is asked with a short patience of its own (HealthAsync).
+        var http = new HttpClient { BaseAddress = new Uri(settings.Server.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(15) };
         if (!string.IsNullOrEmpty(settings.Token))
             http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", settings.Token);
         return http;
     }
 
-    public Task<HealthResponse> HealthAsync(CancellationToken ct = default) => GetAsync<HealthResponse>("health", ct, acceptAnyStatus: true);
+    public async Task<HealthResponse> HealthAsync(CancellationToken ct = default)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        patience.CancelAfter(TimeSpan.FromSeconds(15));
+        try
+        {
+            return await GetAsync<HealthResponse>("health", patience.Token, acceptAnyStatus: true);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new MosaicApiException($"The server at {ServerName} did not answer in time.");
+        }
+    }
 
     public Task<List<ArchiveRootDto>> RootsAsync(CancellationToken ct = default) => GetAsync<List<ArchiveRootDto>>("roots", ct);
 

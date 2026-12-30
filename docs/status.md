@@ -46,6 +46,10 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | App: a step with the screen brought up to date | about 35 ms (with 1,000 faces: 15 to 30 ms) |
 | App: order or filter changed | 0.1 s |
 
+The same with **512 numbers a face** (what InsightFace gives): looks like one person 3.9 s, the counts for every
+person 33 s, grouping 87 s; everything else as above. The app's requests now wait up to 15 minutes (they gave up
+after 60 s, which grouping at this size would have hit).
+
 ## Next
 
 1. **Boo: run the labeller.** `scripts/up` (it installs the new tool on first start), Runs: tick `nudenet`, start it

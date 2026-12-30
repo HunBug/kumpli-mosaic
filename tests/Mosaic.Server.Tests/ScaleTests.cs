@@ -23,7 +23,7 @@ public class ScaleTests(PostgresFixture postgres)
         var client = app.CreateClient();
         client.Timeout = TimeSpan.FromMinutes(30);
         await client.GetAsync("/health");   // the database is made by the first call
-        var lines = new List<string> { string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:yyyy-MM-dd HH:mm}  {Faces} faces, {Faces / 5} photos, {Math.Max(20, Faces / 300)} people, 2 % named") };
+        var lines = new List<string> { string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:yyyy-MM-dd HH:mm}  {Faces} faces, {Faces / 5} photos, {Math.Max(20, Faces / 300)} people, 2 % named, {Environment.GetEnvironmentVariable("MOSAIC_SCALE_DIMS") ?? "128"} numbers a face") };
         async Task<T> TimedAsync<T>(string what, Func<Task<T>> action, Func<T, string> said)
         {
             var watch = Stopwatch.StartNew();

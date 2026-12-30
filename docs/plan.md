@@ -247,8 +247,8 @@ and faces later".
 
 **Left:**
 
-1. Real embeddings have 512 numbers, not 128: grouping and the counts will take about four times as long. Vectors
-   travel as text between database and server; as bytes they would load much faster.
+1. With 512 numbers a face (measured): grouping 87 s, the counts 33 s, looks like one person 3.9 s. Vectors travel
+   as text between database and server; as bytes they would load much faster. "Looks like" should use an index.
 2. Grouping as a job in the background with progress, instead of one long request (the app's requests give up
    after 100 s). Grouping over several runs.
 3. The app on pages: needed from a few hundred thousand faces, or when the laptop is far from the server (42 MB
