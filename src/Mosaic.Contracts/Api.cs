@@ -28,7 +28,7 @@ public sealed record AssetDateDto(string Source, DateTime Value, string? Detail)
 
 public sealed record AssetDto(
     long Id, string Sha256, long Size, string MediaType, string FileName, int? Width, int? Height,
-    DateTime? BestDate, string? BestDateSource);
+    DateTime? BestDate, string? BestDateSource, string? Folder = null);
 
 public sealed record AssetDetailDto(
     AssetDto Asset, IReadOnlyList<AssetPathDto> Paths, IReadOnlyList<AssetDateDto> Dates, string? ImageError);

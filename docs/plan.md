@@ -224,5 +224,9 @@ adapter needs Immich's current API read from its documentation first (it changes
 
 ## After this plan
 
+To be designed (Boo, 2026-12-30): **a person is in the photo although no face is seen** (from behind, covered).
+Tagged by hand; a model will hardly help. A kind of fact of its own ("this person is in this photo", with or
+without a box), not a face box. Until then such a person is simply not recorded.
+
 Stage 3 of the vision: promote to the whole archive, speech and text tools (Hungarian first), one search over all
 text and all types. It gets its own plan when step 7 is done, from what was learned.

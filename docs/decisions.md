@@ -66,6 +66,8 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 58 | 2026-12-30 | The app has a Guide place, arranged by task. Its text is `docs/guide.md`, built into the app. A new feature is not done until its task is in the guide | Boo: "a quick guide tab in the app, arranged around tasks, so I don't have to ask you every time" | Boo |
 | 59 | 2026-12-30 | Naming has a quick mode: **ask about one name** (`Q`), then answer face by face: yes (they), no (not they), not a face, ignore, later. "Not they" is a person fact with the answer no; the review carries it, and that person is not offered for the face again. The question holds for one group only | Boo: "opening the group, give a default name, and then with keys: yes (it is they), no (it is not they), skip (for later)… other options like not face" | Boo (the keys and details: AI) |
 | 60 | 2026-12-30 | The name box lists the known names sorted by likeness to the face (nearest named face first, then persons with no named face); arrows pick, Enter takes | Boo: "choose from existing names too, sorted by similarity" | Boo |
+| 61 | 2026-12-30 | Verify can show one person's named faces (the **Named** picker) to check them; X on a wrong one takes the name back. Lists can be ordered group by group, folder by folder (an asset carries its folder) | Boo: "how can i see, check the named faces?"; "easier for the annotator to see the faces grouped by the folders" | Boo |
+| 62 | 2026-12-30 | One box over two faces is "not a face"; each face is then drawn by hand | The box is wrong as a face box, and two drawn boxes are what is true. Asked by Boo | AI, awaiting Boo |
 
 ## Proposed (AI), to confirm while building
 

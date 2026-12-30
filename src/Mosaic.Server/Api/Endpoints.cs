@@ -14,7 +14,9 @@ public static class Endpoints
         a.id as Id, a.sha256 as Sha256, a.size as Size, a.media_type as MediaType,
         coalesce((select regexp_replace(p.rel_path, '^.*/', '') from asset_path p
                    where p.asset_id = a.id order by p.missing_since nulls first, p.id limit 1), '') as FileName,
-        a.width as Width, a.height as Height, d.value as BestDate, d.source as BestDateSource
+        a.width as Width, a.height as Height, d.value as BestDate, d.source as BestDateSource,
+        coalesce((select case when p.rel_path like '%/%' then regexp_replace(p.rel_path, '/[^/]*$', '') else '' end from asset_path p
+                   where p.asset_id = a.id order by p.missing_since nulls first, p.id limit 1), '') as Folder
         """;
 
     internal const string BestDateJoin = """

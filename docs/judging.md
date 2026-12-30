@@ -23,6 +23,8 @@ Not judged at all (skipped) also counts for nothing, but it comes back in "To do
   face when nothing of the face is left.
 - **Two boxes on one face:** Face for the better one, Not a face for the other. In the numbers the tool gets one
   right and one wrong, which is what a double box is.
+- **Two faces in one box:** Not a face for the box (F while a name is asked about), then drag a box on each face.
+  The tool gets one wrong and two missed, which is what it did.
 - **A face, but the box is bad** (half the face, far too large): drag the right box on the photo.
   - If the tool's box covers yours well enough (overlap 0.4 or more), your box answers the guess: the tool found
     the face, and your box is what is kept as the truth.

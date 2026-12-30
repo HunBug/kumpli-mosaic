@@ -81,6 +81,9 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     /// <summary>How large it is in its photo: the longer side of the box, as a part of the photo.</summary>
     public double Size => Math.Max(Region.Box![2], Region.Box[3]);
 
+    /// <summary>The folder the photo is in: faces of one folder are of one occasion.</summary>
+    public string Folder => Asset.Folder ?? "";
+
     public string ScoreText => Score is { } score ? score.ToString("0.00", CultureInfo.InvariantCulture) : "";
 
     public string SideText => Side switch { ComparedSide.First => "only 1st ", ComparedSide.Second => "only 2nd ", ComparedSide.Both => "both ", _ => "" };
@@ -94,6 +97,12 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 }
 
 public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
+
+/// <summary>A person to look through the named faces of. No person: everyone, the usual list.</summary>
+public sealed record PersonChoice(PersonDto? Person, int Faces)
+{
+    public string Title => Person is null ? "(everyone)" : $"{Person.Name}  ({Faces})";
+}
 
 /// <summary>One grouping of a run, as the picker shows it.</summary>
 public sealed record GroupingChoice(GroupingDto Grouping)
@@ -144,7 +153,9 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("1 … 9", "the name with that number below the name box; first come the persons the face looks like"),
         new("Shift+1 … 9", "that name for the whole group"),
         new("G", "group the faces of the run with the method picked; faces the slider hides are left out"),
-        new("X", "take this face out of its group: the group's name passes it by (X again puts it back)"),
+        new("X", "take this face out of its group: the group's name passes it by (X again puts it back); on a named face: the name is wrong, take it back"),
+        new("Named: a person", "only the faces with that name, to check them; X on a wrong one"),
+        new("Two faces in one box", "F (not a face), then drag a box on each face in the photo"),
         new("PgDn / PgUp", "next / previous group"),
         new("Shift+Enter in the name", "the name goes to the whole group (take the odd ones out first with N, I or their own name)"),
         new("Click a box on the photo", "judge that one"),
@@ -206,7 +217,39 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     /// <summary>Faces smaller than this are left out of the list (crowds). They stay guesses and count for nothing.</summary>
     public BoxFilter Sizes { get; } = sizes ?? new BoxFilter();
 
-    public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo", "Group by group", "Largest faces first"];
+    public IReadOnlyList<string> OrderOptions { get; } =
+        ["Least certain first", "Photo by photo", "Group by group", "Largest faces first", "Group by group, folder by folder"];
+
+    /// <summary>The persons with named faces in the list, to look through one person's faces. The first is "everyone".</summary>
+    public ObservableCollection<PersonChoice> People { get; } = [];
+
+    /// <summary>Only the faces named this person are shown, whatever "Show" says: to check the names given.</summary>
+    [ObservableProperty]
+    public partial PersonChoice? SelectedPerson { get; set; }
+
+    partial void OnSelectedPersonChanged(PersonChoice? value)
+    {
+        // Only that person's faces: the face one was on does not stay in sight here, it would look like one of them.
+        if (!_picking) Show(keep: value?.Person is null ? Current : null);
+    }
+
+    private void ListPeople()
+    {
+        var chosen = SelectedPerson?.Person?.Id;
+        var faces = _all.Where(tile => tile.Person?.Person is not null).GroupBy(tile => tile.Person!.Person!.Id).ToDictionary(g => g.Key, g => g.Count());
+        _picking = true;
+        try
+        {
+            People.Clear();
+            People.Add(new PersonChoice(null, 0));
+            foreach (var person in _persons.Where(p => faces.ContainsKey(p.Id))) People.Add(new PersonChoice(person, faces[person.Id]));
+            SelectedPerson = People.FirstOrDefault(choice => choice.Person?.Id == chosen) ?? People[0];
+        }
+        finally
+        {
+            _picking = false;
+        }
+    }
 
     /// <summary>The groupings made of the run, the newest first.</summary>
     public ObservableCollection<GroupingChoice> Groupings { get; } = [];
@@ -275,7 +318,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     public partial IReadOnlyList<BoxMark> CurrentBoxes { get; set; } = [];
 
     public string CurrentTitle => Current is not { } tile ? ""
-        : $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}{InGroup(tile)}".TrimEnd();
+        : $"{_shown.IndexOf(tile) + 1} of {_shown.Count}   {(tile.Folder.Length > 0 ? tile.Folder + "/" : "")}{tile.Asset.FileName}   {Who(tile)}{tile.ScoreText}{InGroup(tile)}".TrimEnd();
 
     private string InGroup(FaceTileViewModel tile) => tile.Group is not { } g ? ""
         : string.Create(CultureInfo.InvariantCulture, $"   group {g + 1}: {_all.Count(other => other.Group == g)} faces");
@@ -667,6 +710,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             _done.Clear();
             _all = [.. review.Items.Where(item => item.Region.Box is { Count: 4 })
                 .Select(item => new FaceTileViewModel(item, pictures, tile => Current = tile))];
+            ListPeople();
             Sort();
             Show();
             if (asked?.Asset is { } assetId && _shown.FirstOrDefault(tile => tile.Asset.Id == assetId) is { } there) Current = there;
@@ -692,6 +736,14 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             // What is in no group follows, the largest first too.
             _all = [.. _all.OrderBy(tile => tile.Group ?? int.MaxValue).ThenByDescending(tile => tile.Size)
                 .ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
+            return;
+        }
+        if (OrderIndex == 4)
+        {
+            // Group by group, and in a group folder by folder: the faces of one occasion side by side, which
+            // makes a person easier to recognise.
+            _all = [.. _all.OrderBy(tile => tile.Group ?? int.MaxValue).ThenBy(tile => tile.Folder, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(tile => tile.Asset.FileName, StringComparer.OrdinalIgnoreCase).ThenBy(tile => tile.Region.Box![0])];
             return;
         }
         if (OrderIndex == 3)
@@ -720,7 +772,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private bool InScope(FaceTileViewModel tile) =>
         BigEnough(tile) && (!IsPair || !OnlyDifferences || tile.Side != ComparedSide.Both);
 
-    private bool Wanted(FaceTileViewModel tile) => (!OnlyGroupDiffers || !IsGroupPair || tile.GroupDiffers)
+    private bool Wanted(FaceTileViewModel tile) => SelectedPerson?.Person is { } who ? tile.Person?.Person?.Id == who.Id
+        : (!OnlyGroupDiffers || !IsGroupPair || tile.GroupDiffers)
         && ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, 3 => tile.Person is null && !tile.IsDimmed, _ => true };
 
     /// <summary>Lays the grid out again. Only called on purpose (load, filter): judging never moves the tiles.</summary>
@@ -932,7 +985,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [RelayCommand]
     private async Task TakeOutAsync()
     {
-        if (Current is not { } tile || tile.Group is null) return;
+        if (Current is not { } tile || (tile.Group is null && tile.Person is null)) return;
         await GuardAsync(async () =>
         {
             if (tile.Person is { Person: { } who } named)

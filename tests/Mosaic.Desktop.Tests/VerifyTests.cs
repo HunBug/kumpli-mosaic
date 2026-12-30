@@ -492,6 +492,30 @@ public class VerifyTests(PostgresFixture postgres)
         await UntilAsync(() => left[1].Person is not null, "the picked name");
         Assert.Equal(("Mia", true), (left[1].Caption, left[1].IsFace));
         Assert.Equal(3, (await api.GetFromJsonAsync<List<PersonDto>>("/persons"))!.Count);
+
+        // ---- Checking the names: only one person's faces; X on a wrong one takes the name back ----
+        var seen = verify.Rows[0].Tiles[0];
+        window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await UntilAsync(() => verify.Rows.Count > 0 && !ReferenceEquals(verify.Rows[0].Tiles[0], seen) && !verify.IsLoading, "the faces and the people");
+        Assert.Equal(["(everyone)", "Maa  (2)", "Mia  (1)"], verify.People.Select(choice => choice.Title));
+        verify.SelectedPerson = verify.People[1];
+        var hers = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal(["Maa", "Maa"], hers.Select(tile => tile.Caption));
+        Assert.Same(hers[0], verify.Current);
+        window.KeyPressQwerty(PhysicalKey.X, RawInputModifiers.None);
+        await UntilAsync(() => hers[0].TakenOut && hers[0].Person is null, "the wrong name taken back");
+        Assert.Equal(("taken out", true), (hers[0].Caption, hers[0].IsFace));   // still a face, only not hers
+        Assert.Contains(await FactsAsync(api, hers[0].Asset.Id), fact => fact is { Kind: "person", Answer: "no" } && fact.Person!.Name == "Maa");
+        verify.SelectedPerson = verify.People[0];
+        Assert.Contains(hers[0], verify.Rows.SelectMany(row => row.Tiles));   // "No name yet" again: it is one of them now
+
+        // ---- Folder by folder: the photos of one occasion side by side; the folder is in the title ----
+        verify.ShowIndex = 2;
+        verify.OrderIndex = 4;
+        var ordered = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.All(ordered, tile => Assert.Equal("faces", tile.Folder));
+        Assert.Equal(ordered.OrderBy(tile => tile.Group ?? int.MaxValue).ThenBy(tile => tile.Asset.FileName, StringComparer.OrdinalIgnoreCase).ThenBy(tile => tile.Region.Box![0]), ordered);
+        Assert.Contains("faces/" + verify.Current!.Asset.FileName, verify.CurrentTitle);
         window.Close();
     }
 

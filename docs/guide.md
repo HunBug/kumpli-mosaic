@@ -92,6 +92,29 @@ The quickest way through a group: say once whose group it is, then answer face b
 - A face that is somebody else you know: press the number of that name below the box; the question stays on.
 - **Show: No name yet** lists only faces that still have no name: good for a second pass.
 
+## Check the names you gave
+
+1. **Verify**, the **Named** picker: choose a person. Only the faces with that name are shown, with how many there are.
+2. Order them "Group by group, folder by folder" to see them occasion by occasion.
+3. A wrong one: go to it and press `X`. The name is taken back and it is noted that this face is not that person. Then give it the right name (`P`, or a number).
+4. Back to the usual list: **Named: (everyone)**.
+
+- The numbers in the picker are from the last load; `F5` counts again.
+
+## Faces of one occasion side by side
+
+- Order **"Group by group, folder by folder"**: in a group the faces come folder by folder, then file by file. The same person in the same surroundings is easier to recognise.
+- The folder of the current photo is in the line above the photo.
+- "Group by group" (largest faces first) is still there: use it for the first, easy pass.
+
+## Two faces in one box
+
+1. Press `F` (not a face) on the box: one box for two people is a wrong box.
+2. On the photo, drag a box around each face. Each becomes a face of its own; name it with `P`.
+
+- `F` first matters: a box drawn over an open guess is taken as a correction of that guess.
+- If neither face matters to you: `I` (ignore) and go on.
+
 ## Pick a known name
 
 1. `P` (or `Q`) opens the name box. Under it are the known names, **the likeliest first**: persons whose named faces look like this face, the nearest first (green with a distance when it is a real guess), then the others.

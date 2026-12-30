@@ -43,6 +43,13 @@
                         <TextBlock Text="{Binding Sizes.Label}" VerticalAlignment="Center" MinWidth="170" Opacity="0.8" />
                     </StackPanel>
                     <ComboBox ItemsSource="{Binding OrderOptions}" SelectedIndex="{Binding OrderIndex}" Focusable="False" />
+                    <TextBlock Text="Named" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding SelectedPerson}" Focusable="False" MinWidth="130"
+                              ToolTip.Tip="Only the faces with this name, to check them. X on a wrong one takes the name back.">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PersonChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <CheckBox Content="Only differences" IsChecked="{Binding OnlyDifferences}" IsVisible="{Binding IsPair}" Focusable="False" />
                     <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
                 </StackPanel>
