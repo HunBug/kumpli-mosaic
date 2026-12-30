@@ -120,3 +120,4 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | 2026-12-30 | Part of 5.2: default tools kept on the server; "who is this?" suggestions with number keys. 111 tests |
 | 2026-12-30 | Grouping: whispers as a second method, groupings compared and scored, X takes a face out. The run the views use (5.2). The Guide tab. 116 tests |
 | 2026-12-30 | Naming made quick: ask about one name (Q) and answer yes / not they / not a face / later; "not they" kept; names in the box sorted by likeness, picked with the arrows; "No name yet" filter. 117 tests |
+| 2026-12-30 | Checking names (Named picker), folder by folder order, two faces in one box. Photos zoom, move, go close-up and lighten. 120 tests |

@@ -8,6 +8,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
 {
     private readonly MosaicClient _client;
 
+    /// <summary>How pictures are shown on every screen: lightened, zoomed to the face in question.</summary>
+    public PictureLook Look { get; } = new();
+
     public MainWindowViewModel(MosaicClient client, PictureCache pictures)
     {
         _client = client;

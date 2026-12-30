@@ -68,6 +68,7 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 60 | 2026-12-30 | The name box lists the known names sorted by likeness to the face (nearest named face first, then persons with no named face); arrows pick, Enter takes | Boo: "choose from existing names too, sorted by similarity" | Boo |
 | 61 | 2026-12-30 | Verify can show one person's named faces (the **Named** picker) to check them; X on a wrong one takes the name back. Lists can be ordered group by group, folder by folder (an asset carries its folder) | Boo: "how can i see, check the named faces?"; "easier for the annotator to see the faces grouped by the folders" | Boo |
 | 62 | 2026-12-30 | One box over two faces is "not a face"; each face is then drawn by hand | The box is wrong as a face box, and two drawn boxes are what is true. Asked by Boo | AI, awaiting Boo |
+| 63 | 2026-12-30 | Large photos zoom (wheel), move (right drag), go close-up to the face in question (C) and can be lightened (L); the small face pictures are lightened too. Done in the app on what is shown: no file, cache or tool input changes. Lighten is a levels curve (cut 0.5 % at both ends, stretch, lift the middle to mid grey), the same for all three colours | Boo: "zooming, panning, and (darkness, level) normalisation on the big previews, and maybe on the face boxes too" | Boo (how: AI) |
 
 ## Proposed (AI), to confirm while building
 

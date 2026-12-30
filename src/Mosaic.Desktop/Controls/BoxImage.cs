@@ -52,12 +52,30 @@ public sealed class BoxImage : Control
 
     public ICommand? PickedCommand { get => GetValue(PickedCommandProperty); set => SetValue(PickedCommandProperty, value); }
 
+    /// <summary>Show the picture with its levels set right (see <see cref="Levels"/>).</summary>
+    public static readonly StyledProperty<bool> LightenProperty = AvaloniaProperty.Register<BoxImage, bool>(nameof(Lighten));
+
+    public bool Lighten { get => GetValue(LightenProperty); set => SetValue(LightenProperty, value); }
+
+    /// <summary>Zoom to the current box by itself, whenever the picture or the boxes change.</summary>
+    public static readonly StyledProperty<bool> CloseUpProperty = AvaloniaProperty.Register<BoxImage, bool>(nameof(CloseUp));
+
+    public bool CloseUp { get => GetValue(CloseUpProperty); set => SetValue(CloseUpProperty, value); }
+
+    public const double MaxZoom = 12;
+
     private Point? _dragFrom;
     private Point _dragTo;
+    private Point? _panFrom;
+    private (Bitmap Of, Bitmap? Lit)? _lightened;
+
+    /// <summary>How much the picture is enlarged (1: fitted whole), and the point of it (as fractions) in the middle.</summary>
+    public double Zoom { get; private set; } = 1;
+    public Point Middle { get; private set; } = new(0.5, 0.5);
 
     static BoxImage()
     {
-        AffectsRender<BoxImage>(SourceProperty, BoxesProperty, FillProperty);
+        AffectsRender<BoxImage>(SourceProperty, BoxesProperty, FillProperty, LightenProperty);
         AffectsMeasure<BoxImage>(SourceProperty);
         ClipToBoundsProperty.OverrideDefaultValue<BoxImage>(true);
     }
@@ -65,6 +83,54 @@ public sealed class BoxImage : Control
     public Bitmap? Source { get => GetValue(SourceProperty); set => SetValue(SourceProperty, value); }
     public IReadOnlyList<BoxMark>? Boxes { get => GetValue(BoxesProperty); set => SetValue(BoxesProperty, value); }
     public bool Fill { get => GetValue(FillProperty); set => SetValue(FillProperty, value); }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == SourceProperty)
+        {
+            _lightened = null;
+            Frame(whole: true);
+        }
+        else if (change.Property == BoxesProperty || change.Property == CloseUpProperty) Frame(whole: change.Property == CloseUpProperty);
+    }
+
+    /// <summary>Sets what part of the picture is shown: with close-up the current box with room around it; otherwise
+    /// the whole picture when asked, or what the hand has set.</summary>
+    private void Frame(bool whole)
+    {
+        if (CloseUp && !Fill && Boxes?.FirstOrDefault(box => box.Current) is { } current)
+            (Zoom, Middle) = PictureFit.CloseUp(current, MaxZoom);
+        else if (whole) (Zoom, Middle) = (1, new Point(0.5, 0.5));
+        InvalidateVisual();
+    }
+
+    /// <summary>Where the picture is drawn now: fitted, then enlarged and moved.</summary>
+    private Rect Picture(Size source) => PictureFit.Zoomed(PictureFit.Rect(Bounds.Size, source, Fill), Bounds.Size, Zoom, Middle);
+
+    private Bitmap Shown(Bitmap source)
+    {
+        if (!Lighten) return source;
+        if (_lightened is not { } made || !ReferenceEquals(made.Of, source)) _lightened = made = (source, Levels.Lighten(source));
+        return made.Lit ?? source;
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (Fill || Source is not { } source || e.Delta.Y == 0) return;   // a tile in a list: the wheel scrolls the list
+        var before = Picture(source.Size);
+        if (before.Width <= 0) return;
+        var at = e.GetPosition(this);
+        // The point under the pointer stays under the pointer.
+        var under = new Point((at.X - before.X) / before.Width, (at.Y - before.Y) / before.Height);
+        Zoom = Math.Clamp(Zoom * Math.Pow(1.25, e.Delta.Y), 1, MaxZoom);
+        var fit = PictureFit.Rect(Bounds.Size, source.Size, false);
+        Middle = new Point(under.X - (at.X - Bounds.Width / 2) / (fit.Width * Zoom), under.Y - (at.Y - Bounds.Height / 2) / (fit.Height * Zoom));
+        Middle = PictureFit.MiddleOf(Picture(source.Size), Bounds.Size);
+        InvalidateVisual();
+        e.Handled = true;
+    }
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -76,8 +142,9 @@ public sealed class BoxImage : Control
     public override void Render(DrawingContext context)
     {
         if (Source is not { } source) return;
-        var picture = PictureFit.Rect(Bounds.Size, source.Size, Fill);
-        context.DrawImage(source, new Rect(source.Size), picture);
+        var picture = Picture(source.Size);
+        var shown = Shown(source);
+        context.DrawImage(shown, new Rect(shown.Size), picture);
 
         var boxes = Boxes ?? [];
         Rect On(BoxMark box) => new(picture.X + box.X * picture.Width, picture.Y + box.Y * picture.Height,
@@ -127,6 +194,18 @@ public sealed class BoxImage : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        var point = e.GetCurrentPoint(this).Properties;
+        if (!Fill && Source is not null && (point.IsRightButtonPressed || point.IsMiddleButtonPressed))
+        {
+            if (e.ClickCount >= 2) Frame(whole: true);
+            else
+            {
+                _panFrom = e.GetPosition(this);
+                e.Pointer.Capture(this);
+            }
+            e.Handled = true;
+            return;
+        }
         if ((DrawnCommand is null && PickedCommand is null) || Source is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
         _dragFrom = _dragTo = e.GetPosition(this);
         e.Pointer.Capture(this);
@@ -136,6 +215,17 @@ public sealed class BoxImage : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (_panFrom is { } pan && Source is { } source)
+        {
+            var now = e.GetPosition(this);
+            var picture = Picture(source.Size);
+            if (picture.Width > 0)
+                Middle = PictureFit.MiddleOf(picture.Translate(now - pan), Bounds.Size);
+            Middle = PictureFit.MiddleOf(Picture(source.Size), Bounds.Size);   // not past the edges
+            _panFrom = now;
+            InvalidateVisual();
+            return;
+        }
         if (_dragFrom is null) return;
         _dragTo = e.GetPosition(this);
         InvalidateVisual();
@@ -144,11 +234,17 @@ public sealed class BoxImage : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_panFrom is not null)
+        {
+            _panFrom = null;
+            e.Pointer.Capture(null);
+            return;
+        }
         if (_dragFrom is not { } from || Source is not { } source) return;
         _dragFrom = null;
         e.Pointer.Capture(null);
         InvalidateVisual();
-        var picture = PictureFit.Rect(Bounds.Size, source.Size, Fill);
+        var picture = Picture(source.Size);
         var to = e.GetPosition(this);
         if (PictureFit.Box(new Rect(from, to).Normalize(), picture) is { } box)
         {
@@ -172,6 +268,25 @@ public static class PictureFit
         var size = picture * scale;
         return new Rect((control.Width - size.Width) / 2, (control.Height - size.Height) / 2, size.Width, size.Height);
     }
+
+    /// <summary>The fitted picture, enlarged and placed so that the point <paramref name="middle"/> of it (as fractions)
+    /// is in the middle of the control; but never moved so far that an edge of the picture comes inside its fitted place.</summary>
+    public static Rect Zoomed(Rect fit, Size control, double zoom, Point middle)
+    {
+        if (zoom <= 1 || fit.Width <= 0 || fit.Height <= 0) return fit;
+        var size = fit.Size * zoom;
+        var x = Math.Clamp(control.Width / 2 - middle.X * size.Width, fit.Right - size.Width, fit.X);
+        var y = Math.Clamp(control.Height / 2 - middle.Y * size.Height, fit.Bottom - size.Height, fit.Y);
+        return new Rect(x, y, size.Width, size.Height);
+    }
+
+    /// <summary>The point of the picture (as fractions) that is in the middle of the control.</summary>
+    public static Point MiddleOf(Rect picture, Size control) => picture.Width <= 0 || picture.Height <= 0 ? new Point(0.5, 0.5)
+        : new Point((control.Width / 2 - picture.X) / picture.Width, (control.Height / 2 - picture.Y) / picture.Height);
+
+    /// <summary>The zoom and the middle that show a box with room around it: it takes about a third of the picture.</summary>
+    public static (double Zoom, Point Middle) CloseUp(BoxMark box, double maxZoom) =>
+        (Math.Clamp(0.33 / Math.Max(Math.Max(box.Width, box.Height), 0.001), 1, maxZoom), new Point(box.X + box.Width / 2, box.Y + box.Height / 2));
 
     /// <summary>The box a click at this point of the control means: the smallest one it is inside. Small
     /// boxes get a few pixels of room, they are hard to hit.</summary>

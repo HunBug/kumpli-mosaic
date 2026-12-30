@@ -18,6 +18,7 @@ public sealed partial class SamplesViewModel(MosaicClient client, PictureCache p
         new("→ / Space", "next picture"),
         new("← / Backspace", "previous picture"),
         new("Esc", "close the large picture"),
+        .. PictureLook.Tips,
     ];
 
     public const double TileSize = 168;

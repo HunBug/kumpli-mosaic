@@ -95,7 +95,7 @@
                     </StackPanel>
                     <TextBlock Text="{Binding ViewedTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
-                <controls:BoxImage Source="{Binding ViewedPicture^}" Boxes="{Binding Viewed.Boxes}" Margin="10"
+                <controls:BoxImage Source="{Binding ViewedPicture^}" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" CloseUp="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.CloseUp}" Boxes="{Binding Viewed.Boxes}" Margin="10"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
             </DockPanel>
         </Border>

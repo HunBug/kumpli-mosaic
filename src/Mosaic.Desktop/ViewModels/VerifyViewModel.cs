@@ -164,6 +164,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("O", "other boxes on / off"),
         new("F5", "load again"),
         new("J in Compare", "brings the differences of two runs here"),
+        .. PictureLook.Tips,
     ];
 
     public const double TileSize = 116;

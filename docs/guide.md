@@ -115,6 +115,20 @@ The quickest way through a group: say once whose group it is, then answer face b
 - `F` first matters: a box drawn over an open guess is taken as a correction of that guess.
 - If neither face matters to you: `I` (ignore) and go on.
 
+## See a photo better: zoom, move, lighten
+
+Works on every large photo (Samples, Results, Compare, Verify).
+
+1. **Zoom:** mouse wheel on the photo, at the pointer. Up to 12 times.
+2. **Move:** hold the right (or the middle) button and drag.
+3. **The whole photo again:** right double click. A new photo also starts whole.
+4. **Lighten:** `L`, or the tick at the bottom right. Dark photos and faces in the shade get their levels set right. In Verify the small face pictures are lightened too, each one for itself.
+5. **Close-up:** `C`, or the tick at the bottom right. The photo zooms to the face in question by itself, face after face. Small faces fill about a third of the photo; a large face leaves the photo whole.
+
+- All of this is only how the photo is shown. The file, the boxes and what a tool gets do not change.
+- Zoomed in, boxes are drawn and clicked as before (left button).
+- The photo is a reduced copy: zoomed far in, it gets soft.
+
 ## Pick a known name
 
 1. `P` (or `Q`) opens the name box. Under it are the known names, **the likeliest first**: persons whose named faces look like this face, the nearest first (green with a distance when it is a real guess), then the others.

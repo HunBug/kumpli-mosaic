@@ -575,4 +575,107 @@ public class VerifyTests(PostgresFixture postgres)
         Assert.Null(PictureFit.Box(new Rect(40, 40, 2, 3), picture));     // a click, not a box
         Assert.Null(PictureFit.Box(new Rect(0, 0, 20, 20), picture));     // beside the picture
     }
+
+    [Fact]
+    public void A_zoomed_photo_is_placed_by_its_middle_and_never_leaves_its_frame()
+    {
+        var fit = new Rect(25, 0, 50, 100);       // a tall picture in a square control
+        var control = new Size(100, 100);
+        Assert.Equal(fit, PictureFit.Zoomed(fit, control, 1, new Point(0.2, 0.2)));
+        // Twice as large, around its middle: it now fills the control from side to side.
+        Assert.Equal(new Rect(0, -50, 100, 200), PictureFit.Zoomed(fit, control, 2, new Point(0.5, 0.5)));
+        // Asked for a corner: moved as far as it goes, the edge stays at the edge of the fitted place.
+        Assert.Equal(new Rect(25, 0, 100, 200), PictureFit.Zoomed(fit, control, 2, new Point(0, 0)));
+        Assert.Equal(new Rect(-25, -100, 100, 200), PictureFit.Zoomed(fit, control, 2, new Point(1, 1)));
+        Assert.Equal(new Point(0.5, 0.5), PictureFit.MiddleOf(new Rect(0, -50, 100, 200), control));
+        // Close-up: a small face takes about a third of the picture; a large one leaves the picture whole.
+        var (zoom, middle) = PictureFit.CloseUp(new BoxMark(0.4, 0.2, 0.033, 0.02), BoxImage.MaxZoom);
+        Assert.Equal((10.0, 0.4165, 0.21), (Math.Round(zoom, 3), Math.Round(middle.X, 4), Math.Round(middle.Y, 4)));
+        Assert.Equal(1, PictureFit.CloseUp(new BoxMark(0.1, 0.1, 0.5, 0.6), BoxImage.MaxZoom).Zoom);
+        Assert.Equal(BoxImage.MaxZoom, PictureFit.CloseUp(new BoxMark(0.1, 0.1, 0.01, 0.01), BoxImage.MaxZoom).Zoom);
+    }
+
+    [Fact]
+    public void Lighten_stretches_a_dark_picture_over_the_whole_range_and_lifts_its_middle()
+    {
+        // A dark photo: everything between 5 and 60, most of it very dark.
+        var dark = new long[256];
+        for (var i = 5; i <= 60; i++) dark[i] = i < 20 ? 1000 : 100;
+        var curve = Levels.Curve(dark);
+        Assert.Equal((0, 255), (curve[5], curve[60]));
+        Assert.True(curve[12] > 100, $"the middle of a dark picture is lifted to a mid grey, not {curve[12]}");
+        Assert.Equal(curve.Order(), curve);                                 // never turns light and dark around
+        // One flat colour: left alone.
+        var flat = new long[256];
+        flat[80] = 5000;
+        Assert.Equal(Enumerable.Range(0, 256).Select(i => (byte)i), Levels.Curve(flat));
+        // A picture that already uses the whole range evenly: nearly unchanged.
+        var even = Enumerable.Repeat(100L, 256).ToArray();
+        Assert.All(Enumerable.Range(0, 256), i => Assert.InRange(Levels.Curve(even)[i] - i, -12, 12));
+    }
+
+    [AvaloniaFact]
+    public async Task The_large_photo_zooms_moves_lightens_and_goes_close_up_to_the_face()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync();
+        var api = app.CreateClient();
+        await RunAsync(api, tiny: true);
+        var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Verify"));
+        var verify = main.Verify;
+        await UntilAsync(() => verify.Rows.Count > 0 && !verify.IsLoading && verify.CurrentPicture is { IsCompleted: true }, "the faces and the photo");
+        Dispatcher.UIThread.RunJobs();
+        var photo = window.GetVisualDescendants().OfType<BoxImage>().Single(image => !image.Fill);
+        await UntilAsync(() => photo.Source is not null && photo.Bounds.Width > 0, "the photo on the screen");
+        Assert.Equal((1, new Point(0.5, 0.5)), (photo.Zoom, photo.Middle));
+
+        // ---- The wheel zooms at the pointer; the right button moves; a right double click shows the whole again ----
+        var corner = photo.TranslatePoint(new Point(photo.Bounds.Width * 0.25, photo.Bounds.Height * 0.25), window)!.Value;
+        window.MouseWheel(corner, new Vector(0, 3), RawInputModifiers.None);
+        Assert.Equal(1.953, Math.Round(photo.Zoom, 3));
+        Assert.True(photo.Middle.X < 0.5 && photo.Middle.Y < 0.5, "zoomed towards the pointer, up and left");
+        var before = photo.Middle;
+        window.MouseDown(corner, MouseButton.Right, RawInputModifiers.None);
+        window.MouseMove(corner + new Vector(-20, -10), RawInputModifiers.RightMouseButton);
+        window.MouseUp(corner + new Vector(-20, -10), MouseButton.Right, RawInputModifiers.None);
+        Assert.True(photo.Middle.X > before.X && photo.Middle.Y > before.Y, "dragged left and up: what is right and below comes in");
+        Assert.Empty(await FactsAsync(api, verify.Current!.Asset.Id));     // the right button draws no face
+        for (var i = 0; i < 20; i++) window.MouseWheel(corner, new Vector(0, 3), RawInputModifiers.None);
+        Assert.Equal(BoxImage.MaxZoom, photo.Zoom);
+        window.MouseWheel(corner, new Vector(0, -40), RawInputModifiers.None);
+        Assert.Equal(1, photo.Zoom);
+
+        // ---- C: close-up. The photo goes to the face in question by itself, face after face. ----
+        var small = verify.Rows.SelectMany(row => row.Tiles).First(tile => tile.Size < 0.05);
+        small.SelectCommand.Execute(null);
+        window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
+        Assert.True(main.Look.CloseUp);
+        await UntilAsync(() => photo.Zoom > 5, "the close-up of a small face");
+        Assert.Equal((0.065, 0.065), (Math.Round(photo.Middle.X, 3), Math.Round(photo.Middle.Y, 3)));
+        var large = verify.Rows.SelectMany(row => row.Tiles).First(tile => tile.Size > 0.2);
+        large.SelectCommand.Execute(null);
+        await UntilAsync(() => photo.Zoom < 2, "the close-up of a large face");
+        window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
+        Assert.Equal((false, 1), (main.Look.CloseUp, photo.Zoom));
+
+        // ---- L: lighten, the photo and the small pictures of the faces; only on screen ----
+        window.KeyPressQwerty(PhysicalKey.L, RawInputModifiers.None);
+        Assert.True(main.Look.Lighten);
+        Assert.All(window.GetVisualDescendants().OfType<BoxImage>(), image => Assert.True(image.Lighten));
+        Assert.NotNull(Levels.Lighten(photo.Source!));
+        await UntilAsync(() => verify.Rows.SelectMany(row => row.Tiles).All(tile => tile.Crop.IsCompleted), "the pictures");
+        Screenshot(window, "verify-lightened");
+        // While a name is typed, the letters are letters.
+        window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.None);
+        window.KeyPressQwerty(PhysicalKey.L, RawInputModifiers.None);
+        window.KeyPressQwerty(PhysicalKey.C, RawInputModifiers.None);
+        Assert.Equal((true, false), (main.Look.Lighten, main.Look.CloseUp));
+        Assert.All(new[] { "Mouse wheel", "Right button drag", "L", "C" }, key => Assert.Contains(verify.Tips, tip => tip.Keys.StartsWith(key, StringComparison.Ordinal)));
+        window.Close();
+    }
 }

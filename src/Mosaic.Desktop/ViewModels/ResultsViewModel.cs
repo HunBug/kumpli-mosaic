@@ -18,6 +18,7 @@ public sealed partial class ResultsViewModel(MosaicClient client, PictureCache p
         new("→ / Space", "next picture"),
         new("← / Backspace", "previous picture"),
         new("Esc", "close the large picture"),
+        .. PictureLook.Tips,
     ];
 
     private const int PageSize = 1000;

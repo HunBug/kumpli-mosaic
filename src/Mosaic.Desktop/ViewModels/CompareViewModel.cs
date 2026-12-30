@@ -25,6 +25,7 @@ public sealed partial class CompareViewModel(MosaicClient client, PictureCache p
         new("Esc", "close the large picture"),
         new("Slider: smallest face", "hides smaller boxes here and in Verify; they stay unjudged"),
         new("⇄", "swap first and second"),
+        .. PictureLook.Tips,
     ];
 
     private RunComparisonDto? _result;

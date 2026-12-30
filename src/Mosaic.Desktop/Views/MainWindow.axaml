@@ -11,6 +11,10 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Connect again" Command="{Binding ConnectCommand}"
                         IsVisible="{Binding !IsConnected}" Padding="8,2" />
+                <CheckBox DockPanel.Dock="Right" Content="Close-up (C)" IsChecked="{Binding Look.CloseUp}" Focusable="False" Margin="12,0,0,0"
+                          ToolTip.Tip="A large photo zooms to the face in question by itself." />
+                <CheckBox DockPanel.Dock="Right" Content="Lighten (L)" IsChecked="{Binding Look.Lighten}" Focusable="False" Margin="12,0,0,0"
+                          ToolTip.Tip="Photos and faces are shown with their levels set right: for dark photos. Only on screen." />
                 <TextBlock Text="{Binding ServerStatus}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>

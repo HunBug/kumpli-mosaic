@@ -98,7 +98,7 @@
                                     <Button Command="{Binding SelectCommand}" Width="112" Height="132" Margin="2" Padding="0"
                                             Focusable="False" Background="#20FFFFFF" CornerRadius="3" ToolTip.Tip="{Binding Asset.FileName}">
                                         <Grid RowDefinitions="112,*">
-                                            <Image Source="{Binding Crop^}" Stretch="UniformToFill" />
+                                            <controls:BoxImage Source="{Binding Crop^}" Fill="True" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" />
                                             <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="10" Margin="4"
                                                        Foreground="#FFE0A0A0" VerticalAlignment="Center" TextAlignment="Center" />
                                             <Rectangle Stroke="#FFFFC107" StrokeThickness="2" StrokeDashArray="4,3" IsVisible="{Binding IsGuessOfBoth}" />
@@ -173,7 +173,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
-            <controls:BoxImage Source="{Binding CurrentPicture^}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
+            <controls:BoxImage Source="{Binding CurrentPicture^}" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" CloseUp="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.CloseUp}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
                                PickedCommand="{Binding PickedCommand}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" Cursor="Cross" />
         </DockPanel>
