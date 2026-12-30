@@ -204,6 +204,10 @@ corner of each tile, and a Label picker that keeps only the files with one label
 
 - **Done when:** Boo has run it on the 2004 sample and looked at what it says; the labels and levels are kept or
   changed from that.
+- **Next for this task (Boo, 2026-12-31, after the first real run: "i already see many mistakes"): judging and
+  fixing what a labeller says**, as for faces: a label right or wrong, a box corrected, a missed thing drawn and
+  labelled, a level for the photo set by hand; then the labeller scored from that. The same for any other tool
+  that gives labels. This comes before a second labeller: without it nothing says which one is better.
 - **Open, in this order when wanted:**
   - a second labeller of another family, to hold against the first (a classifier with classes like drawing /
     neutral / sexy / porn, or a tagger that gives a rating and tags), as with the two face tools;

@@ -50,6 +50,15 @@ The same with **512 numbers a face** (what InsightFace gives): looks like one pe
 person 33 s, grouping 87 s; everything else as above. The app's requests now wait up to 15 minutes (they gave up
 after 60 s, which grouping at this size would have hit).
 
+## Night run of 2026-12-31
+
+Started 00:49 by `data/night-run-2026-12-31.py` (not in git; log in `data/logs/night-run.log`): scans 2005, 2006,
+2007 and 2008 of `kumplisagok` one after the other (9,208 photos), makes a sample of each and starts five runs on
+it: InsightFace (version `-1`, on neolinux's GPU, the same as the 2004 run), YuNet, nudenet, photostats, siglip.
+On 2004: nudenet, photostats, siglip. It uses the server of Boo's open app session and a second worker on the
+laptop (which has the new tools; neolinux's runner was started before they existed). Closing the app stops the
+server; the runs then wait and go on with the next `scripts/up`. **Write here what it gave.**
+
 ## Next
 
 1. **Boo: run the labeller.** `scripts/up` (it installs the new tool on first start), Runs: tick `nudenet`, start it
