@@ -54,6 +54,13 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     [NotifyPropertyChangedFor(nameof(Caption))]
     public partial FactDto? Person { get; set; } = item.Person;
 
+    /// <summary>The persons a person has said this face is not.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Caption))]
+    public partial IReadOnlyList<PersonDto> NotPersons { get; set; } = item.NotPersons ?? [];
+
+    public bool IsNot(PersonDto who) => NotPersons.Any(person => person.Id == who.Id);
+
     [ObservableProperty]
     public partial bool IsCurrent { get; set; }
 
@@ -79,7 +86,8 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     public string SideText => Side switch { ComparedSide.First => "only 1st ", ComparedSide.Second => "only 2nd ", ComparedSide.Both => "both ", _ => "" };
 
     public string Caption => TakenOut && Person is null ? "taken out" : Person?.Person?.Name
-        ?? (IsNotFace ? "not a face" : IsIgnored ? "ignored" : FindingId is null ? "drawn by hand" : SideText + ScoreText);
+        ?? (IsNotFace ? "not a face" : IsIgnored ? "ignored" : NotPersons.Count > 0 ? "not " + NotPersons[^1].Name
+            : FindingId is null ? "drawn by hand" : SideText + ScoreText);
 
     [RelayCommand]
     private void Select() => select(this);
@@ -105,7 +113,8 @@ public sealed record GroupingChoice(GroupingDto Grouping)
 
 /// <summary>A name on offer under the name box. Its number is the key that takes it.</summary>
 /// <param name="Distance">Set when it is a guess from the face itself ("looks like"): how far the nearest named face of that person is.</param>
-public sealed record NameSuggestion(int Number, PersonDto Person, double? Distance = null)
+/// <param name="Picked">The one Enter takes: the first, or the one the arrow keys went to.</param>
+public sealed record NameSuggestion(int Number, PersonDto Person, double? Distance = null, bool Picked = false)
 {
     public string Name => Person.Name;
     public bool IsGuess => Distance is not null;
@@ -122,6 +131,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [
         new("Y / Enter", "a face"),
         new("N / Del", "not a face"),
+        new("Q", "ask about one name: type or pick it, Enter. Then for each face: Y it is they, N not they, F not a face, I ignore, Space later; Shift+Y all the rest of the group; Esc ends"),
+        new("F", "not a face (also while a name is asked about)"),
         new("I", "ignore: counts for nothing, not asked again"),
         new("Shift+N", "the rest of this photo: none is a face"),
         new("Shift+I", "the rest of this photo: ignore"),
@@ -129,7 +140,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("← / Backspace", "back"),
         new("↑ ↓", "a row up or down"),
         new("U / Z", "undo the last answer"),
-        new("P / F2", "type a name; Enter takes the first name shown; Ctrl+Enter always a new person; Esc leaves"),
+        new("P / F2", "type a name; the known names are below, the likeliest first; ↓ ↑ pick one, Enter takes it; Ctrl+Enter always a new person; Esc leaves"),
         new("1 … 9", "the name with that number below the name box; first come the persons the face looks like"),
         new("Shift+1 … 9", "that name for the whole group"),
         new("G", "group the faces of the run with the method picked; faces the slider hides are left out"),
@@ -147,7 +158,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     public const double TileSize = 116;
 
     /// <summary>What one answer did to one face: the facts it added.</summary>
-    private sealed record Change(FaceTileViewModel Tile, long? JudgementFact, long? PersonFact);
+    /// <param name="Not">Set when the person fact says "not this person".</param>
+    private sealed record Change(FaceTileViewModel Tile, long? JudgementFact, long? PersonFact, PersonDto? Not = null);
 
     /// <summary>What one key press did, so it can be taken back as a whole.</summary>
     private sealed record Done(IReadOnlyList<Change> Changes, bool Added);
@@ -181,9 +193,9 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     [ObservableProperty]
     public partial IReadOnlyList<FaceRow> Rows { get; set; } = [];
 
-    public IReadOnlyList<string> ShowOptions { get; } = ["To do", "Judged", "All"];
+    public IReadOnlyList<string> ShowOptions { get; } = ["To do", "Judged", "All", "No name yet"];
 
-    /// <summary>0: what nobody has judged yet. 1: what is judged. 2: everything.</summary>
+    /// <summary>0: what nobody has judged yet. 1: what is judged. 2: everything. 3: faces (or guesses) nobody has named.</summary>
     [ObservableProperty]
     public partial int ShowIndex { get; set; }
 
@@ -293,31 +305,159 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
 
     partial void OnNameTextChanged(string value) => Suggest();
 
-    private void Suggest()
+    private int _pick;
+
+    private void Suggest(int pick = 0)
     {
         var typed = NameText.Trim();
-        // Nothing typed: who the face looks like comes first, nearest first; then the known persons.
-        IEnumerable<(PersonDto Person, double? Distance)> offered = typed.Length == 0
-            ? _looksLike.Select(who => (who.Person, (double?)who.Distance))
-                .Concat(_persons.Where(p => _looksLike.All(who => who.Person.Id != p.Id)).Select(p => (p, (double?)null)))
-            : _persons.Where(p => p.Name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase))
-                .Concat(_persons.Where(p => !p.Name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase)
-                    && p.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase))).Select(p => (p, (double?)null));
-        Suggestions = [.. offered.Take(9).Select((offer, i) => new NameSuggestion(i + 1, offer.Person, offer.Distance))];
+        bool Starts(PersonDto p) => p.Name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase);
+        // The names that fit what is typed (all of them when nothing is), without those the face is said not to be.
+        var fitting = _persons.Where(p => typed.Length == 0 ? Current?.IsNot(p) != true : p.Name.Contains(typed, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        // Sorted by likeness: first the persons whose named faces the face looks like, the nearest first. Then
+        // the rest: persons with no named face to compare with, by name (what starts with the typed text first).
+        var likeness = _looksLike.Select((who, i) => (who, i)).ToDictionary(pair => pair.who.Person.Id, pair => (Order: pair.i, pair.who));
+        var offered = fitting.Where(p => likeness.ContainsKey(p.Id)).OrderBy(p => likeness[p.Id].Order)
+            .Concat(fitting.Where(p => !likeness.ContainsKey(p.Id)).OrderBy(p => typed.Length > 0 && !Starts(p)))
+            .Take(9).ToList();
+        _pick = Math.Clamp(pick, 0, Math.Max(0, offered.Count - 1));
+        // Only a near one is shown as a guess (green, with its distance); the others are only sorted.
+        Suggestions = [.. offered.Select((p, i) => new NameSuggestion(i + 1, p,
+            likeness.TryGetValue(p.Id, out var like) && like.who.Near ? like.who.Distance : null, i == _pick))];
     }
+
+    /// <summary>↓ ↑ in the name box: the next or the previous name on offer becomes the one Enter takes.</summary>
+    [RelayCommand]
+    private void PickName(string direction)
+    {
+        if (Suggestions.Count > 0) Suggest((_pick + (direction == "previous" ? Suggestions.Count - 1 : 1)) % Suggestions.Count);
+    }
+
+    /// <summary>
+    /// The person meant by the name box: the name the arrows went to; else the known person with exactly the
+    /// typed name; else the first on offer; else a new person with the typed name.
+    /// </summary>
+    /// <param name="emptyTakesFirst">With nothing typed, take the name picked below all the same.</param>
+    private async Task<PersonDto?> MeantAsync(bool emptyTakesFirst)
+    {
+        var typed = NameText.Trim();
+        var picked = Suggestions.ElementAtOrDefault(_pick)?.Person;
+        if (typed.Length == 0) return emptyTakesFirst || _pick > 0 ? picked : null;
+        var who = (_pick > 0 ? picked : null)
+            ?? _persons.FirstOrDefault(p => string.Equals(p.Name, typed, StringComparison.CurrentCultureIgnoreCase))
+            ?? picked;
+        if (who is not null) return who;
+        who = await client.CreatePersonAsync(typed);
+        _persons = [.. _persons.Append(who).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
+        return who;
+    }
+
+    // ---- asking about one name ----
+
+    /// <summary>The name in question: while it is set, Y says "it is they" and N "it is not they".</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAsking), nameof(AskText), nameof(YesLabel), nameof(NoLabel))]
+    public partial PersonDto? Asked { get; set; }
+
+    /// <summary>The group the name is asked about (null: the faces in no group).</summary>
+    private int? _askedGroup;
+
+    public bool IsAsking => Asked is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AskText))]
+    public partial string? AskNote { get; set; }
+
+    public string AskText => Asked is not { } who ? ""
+        : $"Is this {who.Name}?   Y yes   ·   N not {who.Name}   ·   F not a face   ·   I ignore   ·   Space later   ·   Shift+Y all the rest of the group   ·   Esc done"
+          + (AskNote is null ? "" : "\n" + AskNote);
+
+    public string YesLabel => Asked is { } who ? $"Yes, {who.Name} (Y)" : "Face (Y)";
+
+    public string NoLabel => Asked is { } who ? $"Not {who.Name} (N)" : "Not a face (N)";
+
+    /// <summary>The name box is open to choose the name to ask about (Q), not to name the current face (P).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NameHint))]
+    public partial bool ChoosingAsked { get; set; }
+
+    public string NameHint => ChoosingAsked
+        ? "Ask about whom? Type or ↓ ↑, Enter (empty: the first below)"
+        : "Who is it? Press P, type or ↓ ↑, Enter (Shift+Enter: the whole group)";
+
+    /// <summary>Enter in the name box after Q: this name is the one asked about from here on. Nothing is written yet.</summary>
+    [RelayCommand]
+    private async Task AskAsync()
+    {
+        ChoosingAsked = false;
+        if (Current is not { } tile) return;
+        await GuardAsync(async () =>
+        {
+            if (await MeantAsync(emptyTakesFirst: true) is not { } who) return;
+            (_askedGroup, AskNote, Asked) = (tile.Group, null, who);
+            NameText = "";
+            // Start at a face that still needs the answer.
+            if (!AskOpen(tile)) AskStep();
+        });
+    }
+
+    [RelayCommand]
+    private void StopAsking() => (Asked, AskNote, ChoosingAsked) = (null, null, false);
+
+    /// <summary>Still needs an answer to "is this they?": of the group asked about, a face with no name and no "not they".</summary>
+    private bool AskOpen(FaceTileViewModel tile) => Asked is { } who && tile.Group == _askedGroup && tile.Person is null && !tile.IsDimmed && !tile.IsNot(who);
+
+    /// <summary>On to the next face of the group that still needs the answer; after the last, back to the ones left for later.</summary>
+    private void AskStep()
+    {
+        ShowBoxes();
+        Count();
+        if (Current is not { } tile) return;
+        var at = _shown.IndexOf(tile);
+        var next = _shown.Skip(at + 1).FirstOrDefault(AskOpen) ?? _shown.Take(Math.Max(at, 0)).FirstOrDefault(AskOpen);
+        AskNote = next is null && !AskOpen(tile)
+            ? (_askedGroup is null ? "Every face here has its answer." : "Every face of this group has its answer. PgDn: the next group.") : null;
+        if (next is not null) Current = next;
+    }
+
+    /// <summary>"It is not they": a fact that this face is not that person. A name it had of that person is taken back.</summary>
+    private async Task NotTheyAsync(FaceTileViewModel tile, PersonDto who)
+    {
+        if (tile.Person is { } named && named.Person?.Id == who.Id)
+        {
+            await client.WithdrawFactAsync(named.Id);
+            tile.Person = null;
+        }
+        if (tile.IsNot(who)) return;
+        var not = await AddAsync(tile, FactKind.Person, FactAnswer.No, who.Id, null);
+        tile.NotPersons = [.. tile.NotPersons, who];
+        _done.Add(new Done([new Change(tile, null, not.Id, who)], false));
+    }
+
+    /// <summary>Shift+Y while a name is asked about: every face of the group still without an answer is they.</summary>
+    [RelayCommand]
+    private async Task AllTheRestAsync()
+    {
+        if (Current is not { } tile || Asked is not { } who || tile.Group is null) return;
+        await GuardAsync(() => NameGroupAsAsync(tile, who));
+    }
+
+    /// <summary>"Not a face", whatever is asked about.</summary>
+    [RelayCommand]
+    private Task NotFaceAsync() => JudgeAsync(FactAnswer.No);
 
     /// <summary>Asks who the current face looks like. The answer is dropped when another face is current by then.</summary>
     private async Task AskWhoAsync(FaceTileViewModel? tile)
     {
         _looksLike = [];
         Suggest();
-        if (tile?.FindingId is not { } finding || tile.Person is not null || tile.IsDimmed) return;
+        if (tile?.FindingId is not { } finding || tile.IsDimmed) return;
         try
         {
             var who = await client.WhoAsync(finding);
             if (!ReferenceEquals(Current, tile)) return;
             _looksLike = who;
-            Suggest();
+            // The answer comes while the box may be in use: what is typed and picked stays.
+            Suggest(_pick);
         }
         catch (MosaicApiException)
         {
@@ -384,6 +524,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             CurrentPicture = pictures.GetAsync(newValue.Asset, ImageSize.View, problem => Error = problem);
         ShowBoxes();
         OnPropertyChanged(nameof(CurrentRow));
+        // A name is asked about for one group: on a face of another group the question is over.
+        if (Asked is not null && newValue is not null && newValue.Group != _askedGroup) StopAsking();
         _ = AskWhoAsync(newValue);
     }
 
@@ -427,6 +569,9 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     /// <summary>Back to one run: its faces, not the differences with another.</summary>
     [RelayCommand]
     private void OneRun() => Other = null;
+
+    /// <summary>A load is under way: the faces shown may be replaced when it ends.</summary>
+    public bool IsLoading => _refreshing;
 
     [RelayCommand]
     public async Task RefreshAsync()
@@ -576,7 +721,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         BigEnough(tile) && (!IsPair || !OnlyDifferences || tile.Side != ComparedSide.Both);
 
     private bool Wanted(FaceTileViewModel tile) => (!OnlyGroupDiffers || !IsGroupPair || tile.GroupDiffers)
-        && ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, _ => true };
+        && ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, 3 => tile.Person is null && !tile.IsDimmed, _ => true };
 
     /// <summary>Lays the grid out again. Only called on purpose (load, filter): judging never moves the tiles.</summary>
     private void Show(FaceTileViewModel? keep = null)
@@ -607,11 +752,23 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
 
     /// <summary>"Yes, a face." Then on to the next.</summary>
     [RelayCommand]
-    private Task ConfirmAsync() => JudgeAsync(FactAnswer.Yes);
+    private Task ConfirmAsync() => Asked is { } who ? AnswerAskedAsync(who, they: true) : JudgeAsync(FactAnswer.Yes);
 
     /// <summary>"No, not a face." Then on to the next.</summary>
     [RelayCommand]
-    private Task RejectAsync() => JudgeAsync(FactAnswer.No);
+    private Task RejectAsync() => Asked is { } who ? AnswerAskedAsync(who, they: false) : JudgeAsync(FactAnswer.No);
+
+    /// <summary>While a name is asked about: "it is they" (a face, with that name) or "it is not they".</summary>
+    private async Task AnswerAskedAsync(PersonDto who, bool they)
+    {
+        if (Current is not { } tile) return;
+        await GuardAsync(async () =>
+        {
+            if (they) await GiveNameAsync(tile, who, step: false);
+            else await NotTheyAsync(tile, who);
+            AskStep();
+        });
+    }
 
     /// <summary>"Leave this out": too small, too blurred, one of a crowd. Counts for nothing and is not asked again.</summary>
     [RelayCommand]
@@ -648,7 +805,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         await GuardAsync(async () =>
         {
             if (await AnswerAsync(tile, answer) is { } change) _done.Add(new Done([change], false));
-            Step(1);
+            if (IsAsking) AskStep();
+            else Step(1);
         });
     }
 
@@ -675,35 +833,26 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         });
     }
 
-    /// <summary>"This is …": the first suggestion, or a new person with the typed name. Says "a face" too.</summary>
+    /// <summary>"This is …": the name picked below, or a new person with the typed name. Says "a face" too.</summary>
     [RelayCommand]
     private async Task NameAsync()
     {
-        var typed = NameText.Trim();
-        if (Current is not { } tile || typed.Length == 0) return;
+        if (Current is not { } tile) return;
         await GuardAsync(async () =>
         {
-            var who = _persons.FirstOrDefault(p => string.Equals(p.Name, typed, StringComparison.CurrentCultureIgnoreCase))
-                ?? Suggestions.FirstOrDefault()?.Person;
-            if (who is null)
-            {
-                who = await client.CreatePersonAsync(typed);
-                _persons = [.. _persons.Append(who).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
-            }
-            await GiveNameAsync(tile, who);
+            if (await MeantAsync(emptyTakesFirst: false) is { } who) await GiveNameAsync(tile, who);
         });
     }
 
     /// <summary>
     /// "All of these are …": the name goes to every face of the current one's group that is in the list and
-    /// has no answer against it (not rejected, not ignored, not named already). One fact per face, one undo.
-    /// Faces that do not belong are taken out first: N, I, or their own name.
+    /// has no answer against it (not rejected, not ignored, not named already, not said to be somebody else).
+    /// One fact per face, one undo. Faces that do not belong are taken out first: X, N, I, or their own name.
     /// </summary>
     [RelayCommand]
     private async Task NameGroupAsync()
     {
-        var typed = NameText.Trim();
-        if (Current is not { } tile || typed.Length == 0) return;
+        if (Current is not { } tile) return;
         if (tile.Group is null)
         {
             await NameAsync();
@@ -711,14 +860,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         }
         await GuardAsync(async () =>
         {
-            var who = _persons.FirstOrDefault(p => string.Equals(p.Name, typed, StringComparison.CurrentCultureIgnoreCase))
-                ?? Suggestions.FirstOrDefault()?.Person;
-            if (who is null)
-            {
-                who = await client.CreatePersonAsync(typed);
-                _persons = [.. _persons.Append(who).OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
-            }
-            await NameGroupAsAsync(tile, who);
+            if (await MeantAsync(emptyTakesFirst: false) is { } who) await NameGroupAsAsync(tile, who);
         });
     }
 
@@ -727,13 +869,14 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         var changes = new List<Change>();
         try
         {
-            foreach (var member in _shown.Where(other => other.Group == tile.Group && !other.IsDimmed && other.Person is null).ToList())
+            foreach (var member in _shown.Where(other => other.Group == tile.Group && !other.IsDimmed && other.Person is null && !other.IsNot(who)).ToList())
             {
                 if (member.TakenOut)
                 {
                     // Taken out of the group: it is not this person. That is worth knowing too.
                     var not = await AddAsync(member, FactKind.Person, FactAnswer.No, who.Id, null);
-                    changes.Add(new Change(member, null, not.Id));
+                    member.NotPersons = [.. member.NotPersons, who];
+                    changes.Add(new Change(member, null, not.Id, who));
                     continue;
                 }
                 long? judgement = null;
@@ -753,7 +896,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         NameText = "";
         ShowBoxes();
         Count();
-        MoveGroup(1);
+        if (IsAsking) AskStep();
+        else MoveGroup(1);
     }
 
     /// <summary>Groups the faces of the run by how alike they are, and shows them group by group.</summary>
@@ -797,7 +941,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
                 tile.Person = null;
                 var not = await AddAsync(tile, FactKind.Person, FactAnswer.No, who.Id, null);
                 tile.TakenOut = true;
-                _done.Add(new Done([new Change(tile, null, not.Id)], false));
+                if (!tile.IsNot(who)) tile.NotPersons = [.. tile.NotPersons, who];
+                _done.Add(new Done([new Change(tile, null, not.Id, who)], false));
             }
             else tile.TakenOut = !tile.TakenOut;
             ShowBoxes();
@@ -844,7 +989,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         });
     }
 
-    private async Task GiveNameAsync(FaceTileViewModel tile, PersonDto who)
+    private async Task GiveNameAsync(FaceTileViewModel tile, PersonDto who, bool step = true)
     {
         long? judgement = null, person = null;
         if (!tile.IsFace)
@@ -859,7 +1004,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         }
         if (judgement is not null || person is not null) _done.Add(new Done([new Change(tile, judgement, person)], false));
         NameText = "";
-        Step(1);
+        if (step) Step(1);
     }
 
     private Task<FactDto> AddAsync(FaceTileViewModel tile, string kind, string answer, long? personId, long? replaces) =>
@@ -879,7 +1024,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
                 if (change.PersonFact is { } person)
                 {
                     await client.WithdrawFactAsync(person);
-                    change.Tile.Person = null;
+                    if (change.Not is { } not) change.Tile.NotPersons = [.. change.Tile.NotPersons.Where(p => p.Id != not.Id)];
+                    else change.Tile.Person = null;
                 }
                 if (change.JudgementFact is { } judgement)
                 {
@@ -965,10 +1111,12 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     }
 
     [RelayCommand]
-    private void Move(string direction) => Step(direction switch
+    private void Move(string direction)
     {
-        "next" => 1, "previous" => -1, "down" => _columns, "up" => -_columns, _ => 0,
-    });
+        // While a name is asked about, "later" goes to the next face that still needs the answer.
+        if (IsAsking && direction == "next") AskStep();
+        else Step(direction switch { "next" => 1, "previous" => -1, "down" => _columns, "up" => -_columns, _ => 0 });
+    }
 
     private void Step(int by)
     {

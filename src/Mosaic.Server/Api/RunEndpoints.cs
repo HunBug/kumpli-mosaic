@@ -26,6 +26,9 @@ public static class RunEndpoints
     /// <summary>One place a run found in a picture. <c>Side</c> only when two runs are held against each other.</summary>
     private sealed record Place(long? FindingId, RegionDto Region, double? Score, string? Side = null);
 
+    /// <summary>"Who is this?": a named face at most this far (cosine distance) makes its person a guess.</summary>
+    private const double NearEnough = 0.75;
+
     private static Box BoxOf(RegionDto region) => Box.FromArray(region.Box)!.Value;
 
     /// <summary>
@@ -45,7 +48,19 @@ public static class RunEndpoints
         var named = what == FactKind.Face ? current[(asset.Id, FactKind.Person)].Where(f => f.Answer == FactAnswer.Yes).ToList() : [];
         var who = BoxMatching.Match([.. places.Select(p => BoxOf(p.Place.Region))], [.. named.Select(f => BoxOf(f.Region!))])
             .Pairs.ToDictionary(pair => pair.First, pair => named[pair.Second]);
-        return [.. places.Select((p, i) => new ReviewItemDto(p.Place.FindingId, asset, p.Place.Region, p.Place.Score, p.Judgement, who.GetValueOrDefault(i), p.Place.Side))];
+        // "Not they": there can be several for one place, so each goes to the place it covers best.
+        var not = new Dictionary<int, List<PersonDto>>();
+        if (what == FactKind.Face && places.Count > 0)
+            foreach (var fact in current[(asset.Id, FactKind.Person)].Where(f => f.Answer == FactAnswer.No && f.Person is not null && f.Region?.Box is { Count: 4 }))
+            {
+                var box = BoxOf(fact.Region!);
+                var best = places.Select((p, i) => (Index: i, Overlap: BoxOf(p.Place.Region).Overlap(box))).MaxBy(p => p.Overlap);
+                if (best.Overlap < BoxMatching.DefaultOverlap) continue;
+                if (!not.TryGetValue(best.Index, out var list)) not[best.Index] = list = [];
+                if (list.All(p => p.Id != fact.Person!.Id)) list.Add(fact.Person!);
+            }
+        return [.. places.Select((p, i) => new ReviewItemDto(p.Place.FindingId, asset, p.Place.Region, p.Place.Score, p.Judgement, who.GetValueOrDefault(i), p.Place.Side,
+            NotPersons: not.GetValueOrDefault(i)))];
     }
 
     private sealed record Found(long Id, long RunId, long AssetId, double? Score, RegionDto Region);
@@ -415,7 +430,9 @@ public static class RunEndpoints
 
         // "Who is this?" For a face a tool found: the persons whose named faces look most like it. A named
         // face is a finding whose place a person fact covers exactly (the fact was made from that finding).
-        // Only vectors of the same model are compared. A guess to offer, never written anywhere.
+        // Only vectors of the same model are compared. A guess to offer, never written anywhere. A person the
+        // face is said not to be is never offered. With a wide maxDistance every named person is listed, the
+        // likeliest first; "near" then says which of them are a guess worth offering.
         app.MapGet("/findings/{id:long}/who", async (long id, int? limit, double? maxDistance, NpgsqlDataSource db, CancellationToken ct) =>
         {
             await using var conn = await db.OpenConnectionAsync(ct);
@@ -428,11 +445,15 @@ public static class RunEndpoints
                        and not exists (select 1 from fact n where n.replaces = k.id)
                   join person p on p.id = k.person_id
                  where t.finding_id = @id
+                   and not exists (select 1 from finding tf
+                                     join fact n on n.asset_id = tf.asset_id and n.kind = 'person' and n.answer = 'no'
+                                          and n.person_id = p.id and n.region = tf.region
+                                    where tf.id = t.finding_id and not exists (select 1 from fact r where r.replaces = n.id))
                  group by p.id, p.uid, p.name, p.kind
                 having min(e.embedding <=> t.embedding) <= @bar
                  order by 5 limit @limit
-                """, new { id, limit = Math.Clamp(limit ?? 5, 1, 20), bar = maxDistance ?? 0.75 }, cancellationToken: ct));
-            return rows.Select(r => new WhoDto(new PersonDto(r.Id, r.Uid, r.Name, r.Kind), Math.Round(r.Distance, 4), r.Faces));
+                """, new { id, limit = Math.Clamp(limit ?? 5, 1, 200), bar = maxDistance ?? NearEnough }, cancellationToken: ct));
+            return rows.Select(r => new WhoDto(new PersonDto(r.Id, r.Uid, r.Name, r.Kind), Math.Round(r.Distance, 4), r.Faces, r.Distance <= NearEnough));
         });
 
         // The tools that are ticked by default when a run is started.

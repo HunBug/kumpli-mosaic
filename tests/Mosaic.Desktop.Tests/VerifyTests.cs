@@ -290,7 +290,7 @@ public class VerifyTests(PostgresFixture postgres)
 
         // ---- G: grouped, and shown group by group ----
         window.KeyPressQwerty(PhysicalKey.G, RawInputModifiers.None);
-        await UntilAsync(() => verify.Groupings.Count == 1 && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null), "the groups");
+        await UntilAsync(() => verify.Groupings.Count == 1 && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null) && !verify.IsLoading, "the groups");
         Assert.Matches(@"^#\d+ density: 1 groups, 3 faces in one, the largest 3\.   Nothing named yet to judge it by\.$", verify.GroupNote);
         Assert.Equal(2, verify.OrderIndex);
         var tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
@@ -301,6 +301,7 @@ public class VerifyTests(PostgresFixture postgres)
         verify.GroupMethodIndex = 1;
         await verify.GroupCommand.ExecuteAsync(null);
         await UntilAsync(() => verify.Groupings.Count == 2 && verify.IsGroupPair, "the second grouping");
+        await UntilAsync(() => !verify.IsLoading, "the load after it");
         Assert.Equal(("whispers", "density"), (verify.SelectedGrouping!.Method, verify.OtherGrouping!.Method));
         await UntilAsync(() => verify.GroupNote?.Contains("\nagainst #") == true, "the line of the second grouping");
         await UntilAsync(() => verify.Rows.SelectMany(row => row.Tiles).Count() == 6, "the faces again");
@@ -311,7 +312,7 @@ public class VerifyTests(PostgresFixture postgres)
         var before = verify.Rows[0].Tiles[0];
         verify.OneGroupingCommand.Execute(null);
         await UntilAsync(() => !verify.IsGroupPair && verify.Rows.Count > 0 && !ReferenceEquals(verify.Rows[0].Tiles[0], before)
-            && verify.Rows.SelectMany(row => row.Tiles).Count() == 6, "one grouping again, loaded anew");
+            && verify.Rows.SelectMany(row => row.Tiles).Count() == 6 && !verify.IsLoading, "one grouping again, loaded anew");
         tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
         Assert.Equal([0, 0, 0, null, null, null], tiles.Select(tile => tile.Group));
         Assert.EndsWith("group 1: 3 faces", verify.CurrentTitle);
@@ -364,6 +365,133 @@ public class VerifyTests(PostgresFixture postgres)
         window.KeyPressQwerty(PhysicalKey.Digit1, RawInputModifiers.None);
         await UntilAsync(() => tiles[1].Person is not null, "the name taken with a number");
         Assert.Equal(("Maa", true), (tiles[1].Caption, tiles[1].IsFace));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Ask_about_one_name_and_answer_face_by_face_and_pick_a_known_name_from_the_list()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync();
+        var api = app.CreateClient();
+        await RunAsync(api, alike: true);
+        var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Verify"));
+        var verify = main.Verify;
+        await UntilAsync(() => verify.Rows.Count > 0, "the faces");
+        window.KeyPressQwerty(PhysicalKey.G, RawInputModifiers.None);
+        await UntilAsync(() => verify.Groupings.Count == 1 && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null) && !verify.IsLoading, "the groups");
+        var tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal([0, 0, 0, null, null, null], tiles.Select(tile => tile.Group));
+        Assert.Equal(("Face (Y)", "Not a face (N)"), (verify.YesLabel, verify.NoLabel));
+
+        // ---- Q, a name, Enter: the name is asked about. Nothing is written by that. ----
+        window.KeyPressQwerty(PhysicalKey.Q, RawInputModifiers.None);
+        Assert.True(verify.ChoosingAsked);
+        window.KeyTextInput("Maa");
+        await UntilAsync(() => verify.NameText == "Maa", "the typed name");
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await UntilAsync(() => verify.IsAsking, "the name asked about");
+        Assert.StartsWith("Is this Maa?", verify.AskText);
+        Assert.Equal(("Yes, Maa (Y)", "Not Maa (N)", false, ""), (verify.YesLabel, verify.NoLabel, verify.ChoosingAsked, verify.NameText));
+        Assert.Same(tiles[0], verify.Current);
+        Assert.Empty(await FactsAsync(api, tiles[0].Asset.Id));
+
+        // ---- Y: it is they. N: it is not they (and nothing is said about it being a face). ----
+        window.KeyPressQwerty(PhysicalKey.Y, RawInputModifiers.None);
+        await UntilAsync(() => tiles[0].Person is not null && ReferenceEquals(verify.Current, tiles[1]), "yes, they");
+        Assert.Equal(("Maa", true), (tiles[0].Caption, tiles[0].IsFace));
+        window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.None);
+        await UntilAsync(() => tiles[1].NotPersons.Count == 1 && ReferenceEquals(verify.Current, tiles[2]), "not they");
+        Assert.Equal(("not Maa", true), (tiles[1].Caption, tiles[1].IsGuess));
+        var not = (await FactsAsync(api, tiles[1].Asset.Id)).Single();
+        Assert.Equal(("person", "no", "Maa"), (not.Kind, not.Answer, not.Person!.Name));
+
+        // ---- Space: later. It is the only one left, so it stays the one in question. F: not a face. ----
+        window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        Assert.Same(tiles[2], verify.Current);
+        Assert.Null(verify.AskNote);
+        window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.None);
+        await UntilAsync(() => tiles[2].IsNotFace, "not a face");
+        Assert.Same(tiles[2], verify.Current);                              // the question never leaves its group
+        Assert.Equal("Every face of this group has its answer. PgDn: the next group.", verify.AskNote);
+        Assert.EndsWith(verify.AskNote!, verify.AskText);
+
+        // ---- U takes that back; Shift+Y: all the rest of the group is they. The one that is not stays out. ----
+        window.KeyPressQwerty(PhysicalKey.U, RawInputModifiers.None);
+        await UntilAsync(() => tiles[2].IsGuess, "the undo");
+        window.KeyPressQwerty(PhysicalKey.Y, RawInputModifiers.Shift);
+        await UntilAsync(() => tiles[2].Person is not null, "the rest of the group");
+        Assert.Equal(["Maa", "not Maa", "Maa"], tiles.Take(3).Select(tile => tile.Caption));
+        Assert.Null(tiles[1].Person);
+        Assert.All(tiles.Skip(3), tile => Assert.True(tile.IsGuess && tile.Person is null && tile.NotPersons.Count == 0));
+        Assert.True(verify.IsAsking);
+        await UntilAsync(() => verify.CurrentPicture!.IsCompleted && tiles.All(tile => tile.Crop.IsCompleted), "the pictures");
+        Screenshot(window, "verify-asking");
+
+        // ---- "Not they" is kept: after loading again it is still there, and that person is not offered for the face ----
+        var review = (await api.GetFromJsonAsync<RunReviewDto>($"/runs/{verify.SelectedRun!.Run.Id}/review"))!;
+        Assert.Equal("Maa", review.Items.Single(item => item.FindingId == tiles[1].FindingId).NotPersons!.Single().Name);
+        Assert.All(review.Items.Where(item => item.FindingId != tiles[1].FindingId), item => Assert.Null(item.NotPersons));
+        Assert.DoesNotContain((await api.GetFromJsonAsync<List<WhoDto>>($"/findings/{tiles[1].FindingId}/who?maxDistance=2"))!, who => who.Person.Name == "Maa");
+        tiles[1].SelectCommand.Execute(null);                               // (the face one is on always stays in sight)
+        verify.ShowIndex = 3;                                               // "No name yet"
+        var left = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal(4, left.Count);
+        Assert.DoesNotContain(tiles[0], left);
+        window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await UntilAsync(() => verify.Rows.Count > 0 && !left.Contains(verify.Rows[0].Tiles[0])
+            && verify.Rows.SelectMany(row => row.Tiles).Count() == 4 && !verify.IsLoading, "the faces loaded again");
+        left = [.. verify.Rows.SelectMany(row => row.Tiles)];
+        Assert.Equal(("not Maa", 0), (left[0].Caption, left[0].Group));
+        Assert.Same(left[0], verify.Current);
+        await Task.Delay(200);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(verify.Suggestions);                                   // nothing typed: the one it is not is not on offer
+
+        // ---- Esc ends the question; another group ends it too ----
+        Assert.True(verify.IsAsking);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Assert.False(verify.IsAsking);
+        left[0].SelectCommand.Execute(null);
+        window.KeyPressQwerty(PhysicalKey.Q, RawInputModifiers.None);
+        window.KeyTextInput("Maa");
+        await UntilAsync(() => verify.NameText == "Maa", "the typed name");
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await UntilAsync(() => verify.IsAsking, "the name asked about again");
+        Assert.Equal("Every face of this group has its answer. PgDn: the next group.", verify.AskNote);
+        window.KeyPressQwerty(PhysicalKey.PageDown, RawInputModifiers.None);
+        Assert.Same(left[1], verify.Current);
+        Assert.False(verify.IsAsking);
+        Assert.Single((await api.GetFromJsonAsync<List<PersonDto>>("/persons"))!);
+
+        // ---- The name box lists the known names, the likeliest first; ↓ picks another, Enter takes it ----
+        await api.PostAsJsonAsync("/persons", new CreatePersonRequest("Mia"));
+        await api.PostAsJsonAsync("/persons", new CreatePersonRequest("Adam"));
+        window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await UntilAsync(() => verify.Rows.Count > 0 && !left.Contains(verify.Rows[0].Tiles[0])
+            && verify.Rows.SelectMany(row => row.Tiles).Count() == 4 && !verify.IsLoading, "the faces loaded once more");
+        left = [.. verify.Rows.SelectMany(row => row.Tiles)];
+        left[1].SelectCommand.Execute(null);                                // a stranger
+        // Maa has named faces to compare with, so she comes before the names nothing is known of; none is a guess.
+        await UntilAsync(() => verify.Suggestions.Count == 3 && verify.Suggestions[0].Name == "Maa", "the names sorted by likeness");
+        Assert.Equal(["1  Maa", "2  Adam", "3  Mia"], verify.Suggestions.Select(s => s.Text));
+        Assert.Equal([true, false, false], verify.Suggestions.Select(s => s.Picked));
+        window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.None);
+        window.KeyTextInput("m");
+        await UntilAsync(() => verify.NameText == "m", "the typed letter");
+        Assert.Equal(["1  Maa", "2  Mia", "3  Adam"], verify.Suggestions.Select(s => s.Text));   // what starts with it before what only holds it
+        window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        Assert.Equal([false, true, false], verify.Suggestions.Select(s => s.Picked));
+        Assert.Same(left[1], verify.Current);                               // the arrows stay in the name box
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await UntilAsync(() => left[1].Person is not null, "the picked name");
+        Assert.Equal(("Mia", true), (left[1].Caption, left[1].IsFace));
+        Assert.Equal(3, (await api.GetFromJsonAsync<List<PersonDto>>("/persons"))!.Count);
         window.Close();
     }
 

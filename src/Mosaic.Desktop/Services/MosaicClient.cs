@@ -67,8 +67,9 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
     public async Task SetDefaultToolsAsync(IReadOnlyList<string> tools, CancellationToken ct = default) =>
         await EnsureOkAsync(await SendAsync(() => http.PutAsJsonAsync("settings/default-tools", tools, ct)), ct);
 
-    /// <summary>"Who is this?": the persons whose named faces look most like this finding.</summary>
-    public Task<List<WhoDto>> WhoAsync(long findingId, CancellationToken ct = default) => GetAsync<List<WhoDto>>($"findings/{findingId}/who", ct);
+    /// <summary>"Who is this?": every person with named faces, the one this finding looks most like first.</summary>
+    public Task<List<WhoDto>> WhoAsync(long findingId, CancellationToken ct = default) =>
+        GetAsync<List<WhoDto>>($"findings/{findingId}/who?limit=200&maxDistance=2", ct);
 
     public Task<List<RunnerDto>> RunnersAsync(CancellationToken ct = default) => GetAsync<List<RunnerDto>>("runners", ct);
 

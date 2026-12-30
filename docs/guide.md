@@ -74,6 +74,30 @@ The keys of a screen are also listed at the bottom of that screen.
 - One person in two groups: give both groups the same name.
 - After the first names, the persons a face looks like are offered first under the name box (green, with a distance: small is alike). `1` takes the first, `Shift+1` for the whole group.
 
+## Name a group fast: ask about one name
+
+The quickest way through a group: say once whose group it is, then answer face by face.
+
+1. Go to the group (`PgDn`). Press `Q`, type the name or pick one below with `↓` `↑`, `Enter`. With nothing typed, `Enter` takes the first name below (the one the face looks like most). Nothing is written yet; a blue line says "Is this …?".
+2. For each face:
+   - `Y` it is they (a face, with that name),
+   - `N` it is **not** they (kept: this face is never offered that name again),
+   - `F` not a face at all,
+   - `I` ignore (too small, too blurred),
+   - `Space` later: it comes back after the others.
+3. When only that person is left in the group: `Shift+Y` gives the name to all the rest at once.
+4. `Esc` ends the question. Going to another group (`PgDn`, a click) ends it too, so a name never spills into the next group.
+
+- `U` takes the last answer back, also a `Shift+Y`.
+- A face that is somebody else you know: press the number of that name below the box; the question stays on.
+- **Show: No name yet** lists only faces that still have no name: good for a second pass.
+
+## Pick a known name
+
+1. `P` (or `Q`) opens the name box. Under it are the known names, **the likeliest first**: persons whose named faces look like this face, the nearest first (green with a distance when it is a real guess), then the others.
+2. Type a few letters to narrow the list. `↓` `↑` move the white frame, `Enter` takes the framed name.
+3. A name that is not in the list is a new person. `Ctrl+Enter` always makes a new person (two people with the same name).
+
 ## Compare two groupings
 
 1. Group once with **Density**, then pick **Whispers** and press `G` again. The older grouping is put beside the new one ("against").

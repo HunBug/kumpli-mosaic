@@ -46,10 +46,16 @@ public partial class VerifyView : UserControl
         // While a name is typed, letters are letters: only Enter and Escape mean something else.
         if (e.Source is TextBox)
         {
-            if (e.Key == Key.Enter)
+            if (e.Key is Key.Down or Key.Up)
             {
                 e.Handled = true;
-                if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) await viewModel.NameGroupCommand.ExecuteAsync(null);
+                viewModel.PickNameCommand.Execute(e.Key == Key.Up ? "previous" : "next");
+            }
+            else if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                if (viewModel.ChoosingAsked) await viewModel.AskCommand.ExecuteAsync(null);
+                else if (e.KeyModifiers.HasFlag(KeyModifiers.Shift)) await viewModel.NameGroupCommand.ExecuteAsync(null);
                 else if (e.KeyModifiers.HasFlag(KeyModifiers.Control)) await viewModel.NameNewCommand.ExecuteAsync(null);
                 else await viewModel.NameCommand.ExecuteAsync(null);
                 Focus();
@@ -58,6 +64,7 @@ public partial class VerifyView : UserControl
             {
                 e.Handled = true;
                 viewModel.NameText = "";
+                viewModel.ChoosingAsked = false;
                 Focus();
             }
             return;
@@ -74,7 +81,14 @@ public partial class VerifyView : UserControl
         }
         switch (e.Key)
         {
+            case Key.Y when shift: await viewModel.AllTheRestCommand.ExecuteAsync(null); break;
             case Key.Y or Key.Enter: await viewModel.ConfirmCommand.ExecuteAsync(null); break;
+            case Key.F: await viewModel.NotFaceCommand.ExecuteAsync(null); break;
+            case Key.Q:
+                viewModel.ChoosingAsked = true;
+                NameBox.Focus();
+                break;
+            case Key.Escape when viewModel.IsAsking: viewModel.StopAskingCommand.Execute(null); break;
             // With Shift an answer is for the rest of the photo: every guess of it that is in the list.
             case Key.N or Key.Delete when shift: await viewModel.RejectRestCommand.ExecuteAsync(null); break;
             case Key.I when shift: await viewModel.IgnoreRestCommand.ExecuteAsync(null); break;
@@ -90,7 +104,10 @@ public partial class VerifyView : UserControl
             case Key.Left or Key.Back: viewModel.MoveCommand.Execute("previous"); break;
             case Key.Down: viewModel.MoveCommand.Execute("down"); break;
             case Key.Up: viewModel.MoveCommand.Execute("up"); break;
-            case Key.P or Key.F2: NameBox.Focus(); break;
+            case Key.P or Key.F2:
+                viewModel.ChoosingAsked = false;
+                NameBox.Focus();
+                break;
             case Key.F5: await viewModel.RefreshCommand.ExecuteAsync(null); break;
             default: e.Handled = false; break;
         }

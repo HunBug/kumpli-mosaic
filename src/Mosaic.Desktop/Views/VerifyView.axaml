@@ -128,9 +128,16 @@
                 <TextBlock Text="{Binding CurrentTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                <Border Background="#553F8CFF" BorderBrush="#FF3F8CFF" BorderThickness="1" CornerRadius="3" Padding="8,5" IsVisible="{Binding IsAsking}">
+                    <TextBlock Text="{Binding AskText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                </Border>
                 <WrapPanel>
-                    <Button Content="Face (Y)" Command="{Binding ConfirmCommand}" Focusable="False" Margin="0,0,6,4" />
-                    <Button Content="Not a face (N)" Command="{Binding RejectCommand}" Focusable="False" Margin="0,0,6,4" />
+                    <Button Content="{Binding YesLabel}" Command="{Binding ConfirmCommand}" Focusable="False" Margin="0,0,6,4" />
+                    <Button Content="{Binding NoLabel}" Command="{Binding RejectCommand}" Focusable="False" Margin="0,0,6,4" />
+                    <Button Content="Not a face (F)" Command="{Binding NotFaceCommand}" Focusable="False" Margin="0,0,6,4" IsVisible="{Binding IsAsking}" />
+                    <Button Content="All the rest (Shift+Y)" Command="{Binding AllTheRestCommand}" Focusable="False" Margin="0,0,6,4" IsVisible="{Binding IsAsking}"
+                            ToolTip.Tip="Every face of this group that has no answer yet is this person." />
+                    <Button Content="Done (Esc)" Command="{Binding StopAskingCommand}" Focusable="False" Margin="0,0,6,4" IsVisible="{Binding IsAsking}" />
                     <Button Content="Ignore (I)" Command="{Binding IgnoreCommand}" Focusable="False" Margin="0,0,6,4"
                             ToolTip.Tip="Leave it out: too small, too blurred, one of a crowd. It counts neither for nor against a tool, and is not asked again." />
                     <Button Content="Skip (Space)" Command="{Binding MoveCommand}" CommandParameter="next" Focusable="False" Margin="0,0,6,4" />
@@ -141,7 +148,7 @@
                     <Button Content="none is a face (Shift+N)" Command="{Binding RejectRestCommand}" Focusable="False" Margin="0,0,6,4" />
                     <Button Content="ignore (Shift+I)" Command="{Binding IgnoreRestCommand}" Focusable="False" Margin="0,0,6,4" />
                 </WrapPanel>
-                <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="Who is it? Press P, type, Enter (Shift+Enter: the whole group)" />
+                <TextBox x:Name="NameBox" Text="{Binding NameText}" PlaceholderText="{Binding NameHint}" />
                 <ItemsControl ItemsSource="{Binding Suggestions}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -152,6 +159,7 @@
                                 <Border Background="#28FFFFFF" CornerRadius="3" />
                                 <Border Background="#554CD964" CornerRadius="3" IsVisible="{Binding IsGuess}"
                                         ToolTip.Tip="This face looks like a named face of this person. The number: how far apart (0 the same, 1 unrelated)." />
+                                <Border BorderBrush="White" BorderThickness="1" CornerRadius="3" IsVisible="{Binding Picked}" />
                                 <TextBlock Text="{Binding Text}" FontSize="12" Margin="6,2" />
                             </Panel>
                         </DataTemplate>

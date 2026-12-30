@@ -23,4 +23,5 @@ public sealed record FactRestoreDto(int FilesRead, int LinesRead, int FactsAdded
 /// <summary>"This face looks like …": a person whose named faces are near it.</summary>
 /// <param name="Distance">Cosine distance to the nearest named face of that person: 0 the same, 1 unrelated.</param>
 /// <param name="Faces">How many named faces of the person there were to compare with.</param>
-public sealed record WhoDto(PersonDto Person, double Distance, int Faces);
+/// <param name="Near">Near enough to be offered as a guess. False: only listed, to sort the names by likeness.</param>
+public sealed record WhoDto(PersonDto Person, double Distance, int Faces, bool Near = true);
