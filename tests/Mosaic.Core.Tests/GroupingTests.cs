@@ -43,4 +43,54 @@ public class GroupingTests
 
     [Fact]
     public void Nothing_in_nothing_out() => Assert.Empty(Grouping.ByDensity([], 0.5, 3));
+
+    [Fact]
+    public void Whispers_groups_the_same_clear_cases_and_drops_groups_that_are_too_small()
+    {
+        float[][] vectors =
+        [
+            Near(0, 0.0), Near(0, 0.1), Near(0, 0.2),
+            Near(1, 0.0), Near(1, 0.1), Near(1, 0.15), Near(1, 0.2),
+            Near(2, 0.0), Near(2, 0.1),                                   // only two of this one
+        ];
+        Assert.Equal([1, 1, 1, 0, 0, 0, 0, Grouping.Alone, Grouping.Alone], Grouping.ByWhispers(vectors, maxDistance: 0.2, minSize: 3));
+        Assert.Equal([1, 1, 1, 0, 0, 0, 0, 2, 2], Grouping.ByWhispers(vectors, maxDistance: 0.2, minSize: 2));
+        Assert.Equal(Grouping.ByWhispers(vectors, 0.2, 2), Grouping.ByWhispers(vectors, 0.2, 2));   // the same every time
+    }
+
+    [Fact]
+    public void A_face_between_two_people_joins_them_for_density_but_not_for_whispers()
+    {
+        // Two people a quarter turn apart, and one blurred face halfway that is near the edge of both.
+        float[][] vectors =
+        [
+            Near(0, 0.00, 1), Near(0, 0.05, 1), Near(0, 0.10, 1), Near(0, 0.30, 1),
+            Near(0, 0.70, 1),                                                         // the one in between
+            Near(0, 1.10, 1), Near(0, 1.30, 1), Near(0, 1.35, 1), Near(0, 1.40, 1),
+        ];
+        var density = Grouping.ByDensity(vectors, maxDistance: 0.08, minSize: 2);    // cos 0.4 = 0.921: reaches 0.4 apart
+        Assert.Single(density.Distinct());                                            // one long chain: everybody in one group
+        var whispers = Grouping.ByWhispers(vectors, maxDistance: 0.08, minSize: 2);
+        Assert.Equal(2, whispers.Where(g => g != Grouping.Alone).Distinct().Count());
+        Assert.NotEqual(whispers[0], whispers[8]);
+    }
+
+    [Fact]
+    public void Two_groupings_differ_only_where_a_face_is_put_differently()
+    {
+        // The same groups under other numbers are not a difference; a face moved, or left alone by one, is.
+        int[] first = [0, 0, 0, 1, 1, 1, Grouping.Alone, 2, 2];
+        int[] second = [5, 5, 3, 3, 3, 3, Grouping.Alone, Grouping.Alone, Grouping.Alone];
+        Assert.Equal([false, false, true, false, false, false, false, true, true], Grouping.Differs(first, second));
+    }
+
+    [Fact]
+    public void A_grouping_is_scored_on_the_pairs_of_named_faces()
+    {
+        // Persons 7, 7, 7, 8, 8. The grouping put a 7 and an 8 together and left one 7 out.
+        var score = Grouping.Score([0, 0, Grouping.Alone, 0, 1], [7, 7, 7, 8, 8]);
+        Assert.Equal(new GroupScore(Right: 1, WronglyJoined: 2, WronglySplit: 3), score);
+        Assert.Equal((1 / 3.0, 0.25), (score.Precision, score.Recall));
+        Assert.Null(Grouping.Score([], []).Precision);
+    }
 }

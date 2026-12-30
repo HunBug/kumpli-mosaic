@@ -101,7 +101,13 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
 
     public Task<RunScoreDto> ScoreAsync(long runId, CancellationToken ct = default) => GetAsync<RunScoreDto>($"runs/{runId}/score", ct);
 
-    public Task<RunReviewDto> ReviewAsync(long runId, CancellationToken ct = default) => GetAsync<RunReviewDto>($"runs/{runId}/review", ct);
+    /// <param name="grouping">The grouping whose groups the faces carry. Null: the newest.</param>
+    /// <param name="against">A second grouping: faces the two put differently are marked.</param>
+    public Task<RunReviewDto> ReviewAsync(long runId, long? grouping = null, long? against = null, CancellationToken ct = default) =>
+        GetAsync<RunReviewDto>($"runs/{runId}/review?" + (grouping is { } g ? $"grouping={g}&" : "") + (against is { } a ? $"against={a}" : ""), ct);
+
+    /// <summary>Every grouping made of a run, the newest first, with its numbers.</summary>
+    public Task<List<GroupingDto>> GroupingsAsync(long runId, CancellationToken ct = default) => GetAsync<List<GroupingDto>>($"runs/{runId}/groupings", ct);
 
     /// <summary>Groups the faces of a run by their embeddings. The result is a run of its own; the review of the run then carries the groups.</summary>
     public async Task<GroupingDto> GroupAsync(long runId, GroupRequest? request = null, CancellationToken ct = default)

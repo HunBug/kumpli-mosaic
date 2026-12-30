@@ -82,6 +82,7 @@ public partial class VerifyView : UserControl
             case Key.I: await viewModel.IgnoreCommand.ExecuteAsync(null); break;
             case Key.O: viewModel.ShowOthers = !viewModel.ShowOthers; break;
             case Key.G: await viewModel.GroupCommand.ExecuteAsync(null); break;
+            case Key.X: await viewModel.TakeOutCommand.ExecuteAsync(null); break;
             case Key.PageDown: viewModel.StepGroupCommand.Execute("next"); break;
             case Key.PageUp: viewModel.StepGroupCommand.Execute("previous"); break;
             case Key.U or Key.Z: await viewModel.UndoCommand.ExecuteAsync(null); break;

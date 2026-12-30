@@ -44,13 +44,32 @@
                     </StackPanel>
                     <ComboBox ItemsSource="{Binding OrderOptions}" SelectedIndex="{Binding OrderIndex}" Focusable="False" />
                     <CheckBox Content="Only differences" IsChecked="{Binding OnlyDifferences}" IsVisible="{Binding IsPair}" Focusable="False" />
-                    <Button Content="Group (G)" Command="{Binding GroupCommand}" Focusable="False"
-                            ToolTip.Tip="Groups the faces of this run by who looks alike, so a whole group is named at once." />
                     <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,14,4">
+                    <ComboBox ItemsSource="{Binding GroupMethods}" SelectedIndex="{Binding GroupMethodIndex}" Focusable="False"
+                              ToolTip.Tip="The method G groups with. Density: faces chained through near neighbours. Whispers: every face takes the group most of its neighbours have." />
+                    <Button Content="Group (G)" Command="{Binding GroupCommand}" Focusable="False"
+                            ToolTip.Tip="Groups the faces of this run by who looks alike, so a whole group is named at once. Faces the slider hides are left out." />
+                    <ComboBox ItemsSource="{Binding Groupings}" SelectedItem="{Binding SelectedGrouping}" Focusable="False" MinWidth="260"
+                              IsVisible="{Binding HasGroupings}" PlaceholderText="(grouping)">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GroupingChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="against" VerticalAlignment="Center" IsVisible="{Binding HasGroupings}" />
+                    <ComboBox ItemsSource="{Binding Groupings}" SelectedItem="{Binding OtherGrouping}" Focusable="False" MinWidth="260"
+                              IsVisible="{Binding HasGroupings}" PlaceholderText="(no other grouping)">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GroupingChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="✕" Command="{Binding OneGroupingCommand}" Focusable="False" IsVisible="{Binding IsGroupPair}" />
+                    <CheckBox Content="Only where they differ (≠)" IsChecked="{Binding OnlyGroupDiffers}" IsVisible="{Binding IsGroupPair}" Focusable="False" />
                 </StackPanel>
             </WrapPanel>
             <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
-            <TextBlock Text="{Binding GroupNote}" Opacity="0.8" FontSize="12" TextTrimming="CharacterEllipsis"
+            <TextBlock Text="{Binding GroupNote}" Opacity="0.8" FontSize="12" TextWrapping="Wrap"
                        IsVisible="{Binding GroupNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
             <TextBlock Opacity="0.7" FontSize="11" TextWrapping="Wrap"
                        Text="Dashed: a tool's guess (amber; with two runs blue = only the first, pink = only the second).   Solid: said by a person (green a face, red not a face, grey ignored)." />
@@ -82,6 +101,9 @@
                                             <Rectangle Stroke="#FFE05050" StrokeThickness="3" IsVisible="{Binding IsNotFace}" />
                                             <Rectangle Stroke="#FF9E9E9E" StrokeThickness="3" IsVisible="{Binding IsIgnored}" />
                                             <Border Background="#99000000" IsVisible="{Binding IsDimmed}" />
+                                            <Border Background="#B0000000" IsVisible="{Binding TakenOut}">
+                                                <TextBlock Text="✕" FontSize="40" Foreground="#FFFF8A65" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
                                             <Border VerticalAlignment="Top" HorizontalAlignment="Left" Background="#C0000000" Padding="4,0" CornerRadius="0,0,3,0"
                                                     IsVisible="{Binding GroupText, Converter={x:Static ObjectConverters.IsNotNull}}">
                                                 <TextBlock Text="{Binding GroupText}" FontSize="10" />

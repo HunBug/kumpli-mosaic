@@ -26,7 +26,17 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     /// <summary>The group the grouping put this face in (0 is the largest), or null.</summary>
     public int? Group { get; } = item.Group;
 
-    public string? GroupText => Group is { } g ? string.Create(CultureInfo.InvariantCulture, $"g{g + 1}") : null;
+    /// <summary>When two groupings are held against each other: the other one puts this face differently.</summary>
+    public bool GroupDiffers { get; } = item.GroupDiffers;
+
+    public string? GroupText => Group is { } g ? string.Create(CultureInfo.InvariantCulture, $"g{g + 1}") + (GroupDiffers ? " ≠" : "")
+        : GroupDiffers ? "≠" : null;
+
+    /// <summary>"This one does not belong to its group": said with X. A name given to the group passes it by,
+    /// and it is written down that this face is not that person.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Caption))]
+    public partial bool TakenOut { get; set; }
 
     public Task<Bitmap?> Crop => _crop ??= pictures.GetCropAsync(Asset, Region.Box!, problem => Problem = problem);
 
@@ -68,7 +78,7 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 
     public string SideText => Side switch { ComparedSide.First => "only 1st ", ComparedSide.Second => "only 2nd ", ComparedSide.Both => "both ", _ => "" };
 
-    public string Caption => Person?.Person?.Name
+    public string Caption => TakenOut && Person is null ? "taken out" : Person?.Person?.Name
         ?? (IsNotFace ? "not a face" : IsIgnored ? "ignored" : FindingId is null ? "drawn by hand" : SideText + ScoreText);
 
     [RelayCommand]
@@ -76,6 +86,22 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 }
 
 public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
+
+/// <summary>One grouping of a run, as the picker shows it.</summary>
+public sealed record GroupingChoice(GroupingDto Grouping)
+{
+    public string Method => Grouping.Method == GroupMethod.Whispers ? "whispers" : "density";
+
+    public string Title => string.Create(CultureInfo.InvariantCulture,
+        $"#{Grouping.Run.Id}  {Method}  {Grouping.MaxDistance:0.##} / {Grouping.MinFaces}   {Grouping.Groups} groups, largest {Grouping.Largest}");
+
+    /// <summary>The grouping in a line: its sizes, and how it did on the faces a person has named.</summary>
+    public string Line => string.Create(CultureInfo.InvariantCulture,
+        $"#{Grouping.Run.Id} {Method}: {Grouping.Groups} groups, {Grouping.Grouped} faces in one, the largest {Grouping.Largest}") +
+        (Grouping.MinSize > 0 ? string.Create(CultureInfo.InvariantCulture, $" (faces from {Grouping.MinSize * 100:0.#} % of the photo)") : "") +
+        (Grouping.Right + Grouping.WronglyJoined + Grouping.WronglySplit == 0 ? ".   Nothing named yet to judge it by."
+            : string.Create(CultureInfo.InvariantCulture, $".   On named faces, pairs: {Grouping.Right} right, {Grouping.WronglyJoined} wrongly joined, {Grouping.WronglySplit} wrongly split."));
+}
 
 /// <summary>A name on offer under the name box. Its number is the key that takes it.</summary>
 /// <param name="Distance">Set when it is a guess from the face itself ("looks like"): how far the nearest named face of that person is.</param>
@@ -106,7 +132,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("P / F2", "type a name; Enter takes the first name shown; Ctrl+Enter always a new person; Esc leaves"),
         new("1 … 9", "the name with that number below the name box; first come the persons the face looks like"),
         new("Shift+1 … 9", "that name for the whole group"),
-        new("G", "group the faces of the run by who looks alike; then shown group by group"),
+        new("G", "group the faces of the run with the method picked; faces the slider hides are left out"),
+        new("X", "take this face out of its group: the group's name passes it by (X again puts it back)"),
         new("PgDn / PgUp", "next / previous group"),
         new("Shift+Enter in the name", "the name goes to the whole group (take the odd ones out first with N, I or their own name)"),
         new("Click a box on the photo", "judge that one"),
@@ -133,6 +160,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private readonly List<Done> _done = [];
     private int _columns = 5;
     private (long Run, long Other, long? Asset)? _asked;
+    private long? _wantedGrouping;
     private bool _busy;
     private bool _picking;
     private bool _refreshing;
@@ -166,7 +194,42 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     /// <summary>Faces smaller than this are left out of the list (crowds). They stay guesses and count for nothing.</summary>
     public BoxFilter Sizes { get; } = sizes ?? new BoxFilter();
 
-    public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo", "Group by group"];
+    public IReadOnlyList<string> OrderOptions { get; } = ["Least certain first", "Photo by photo", "Group by group", "Largest faces first"];
+
+    /// <summary>The groupings made of the run, the newest first.</summary>
+    public ObservableCollection<GroupingChoice> Groupings { get; } = [];
+
+    /// <summary>The grouping whose groups are shown.</summary>
+    [ObservableProperty]
+    public partial GroupingChoice? SelectedGrouping { get; set; }
+
+    /// <summary>A second grouping to hold the first against: faces the two put differently are marked with ≠.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGroupPair))]
+    public partial GroupingChoice? OtherGrouping { get; set; }
+
+    public bool IsGroupPair => OtherGrouping is not null && OtherGrouping.Grouping.Run.Id != SelectedGrouping?.Grouping.Run.Id;
+
+    public bool HasGroupings => Groupings.Count > 0;
+
+    /// <summary>With two groupings: only the faces they put differently.</summary>
+    [ObservableProperty]
+    public partial bool OnlyGroupDiffers { get; set; }
+
+    public IReadOnlyList<string> GroupMethods { get; } = ["Density", "Whispers"];
+
+    /// <summary>The method G groups with: 0 density (DBSCAN), 1 Chinese whispers.</summary>
+    [ObservableProperty]
+    public partial int GroupMethodIndex { get; set; }
+
+    partial void OnSelectedGroupingChanged(GroupingChoice? value) => PickChanged();
+
+    partial void OnOtherGroupingChanged(GroupingChoice? value) => PickChanged();
+
+    partial void OnOnlyGroupDiffersChanged(bool value) => Filter();
+
+    [RelayCommand]
+    private void OneGrouping() => OtherGrouping = null;
 
     /// <summary>What the last grouping gave, in words.</summary>
     [ObservableProperty]
@@ -429,7 +492,33 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             }
 
             var second = IsPair ? Other : null;
-            var review = second is null ? await client.ReviewAsync(row.Run.Id) : await client.ReviewPairAsync(row.Run.Id, second.Run.Id);
+            // The groupings of the run; what was picked stays picked, a new one becomes the one shown.
+            var groupings = second is null ? await client.GroupingsAsync(row.Run.Id) : [];
+            if (!groupings.Select(g => g.Run.Id).SequenceEqual(Groupings.Select(g => g.Grouping.Run.Id))
+                || !groupings.SequenceEqual(Groupings.Select(g => g.Grouping)))
+            {
+                var (shown, other) = (_wantedGrouping ?? SelectedGrouping?.Grouping.Run.Id, OtherGrouping?.Grouping.Run.Id);
+                _wantedGrouping = null;
+                _picking = true;
+                try
+                {
+                    Groupings.Clear();
+                    foreach (var grouping in groupings) Groupings.Add(new GroupingChoice(grouping));
+                    SelectedGrouping = Groupings.FirstOrDefault(g => g.Grouping.Run.Id == shown) ?? Groupings.FirstOrDefault();
+                    OtherGrouping = Groupings.FirstOrDefault(g => g.Grouping.Run.Id == other);
+                }
+                finally
+                {
+                    _picking = false;
+                }
+                OnPropertyChanged(nameof(HasGroupings));
+                OnPropertyChanged(nameof(IsGroupPair));
+            }
+            GroupNote = SelectedGrouping is null ? null
+                : SelectedGrouping.Line + (IsGroupPair ? "\nagainst " + OtherGrouping!.Line : "");
+            var review = second is null
+                ? await client.ReviewAsync(row.Run.Id, SelectedGrouping?.Grouping.Run.Id, IsGroupPair ? OtherGrouping!.Grouping.Run.Id : null)
+                : await client.ReviewPairAsync(row.Run.Id, second.Run.Id);
             _done.Clear();
             _all = [.. review.Items.Where(item => item.Region.Box is { Count: 4 })
                 .Select(item => new FaceTileViewModel(item, pictures, tile => Current = tile))];
@@ -454,10 +543,16 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         }
         if (OrderIndex == 2)
         {
-            // Group by group, the largest first; in a group the surest first, so its odd ones come last.
-            // What is in no group follows, the least certain first.
-            _all = [.. _all.OrderBy(tile => tile.Group ?? int.MaxValue).ThenByDescending(tile => tile.Group is null ? 0 : tile.Score ?? 0)
-                .ThenBy(tile => tile.Score ?? double.MaxValue).ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
+            // Group by group, the largest first; in a group the largest faces first: they are the easiest to tell.
+            // What is in no group follows, the largest first too.
+            _all = [.. _all.OrderBy(tile => tile.Group ?? int.MaxValue).ThenByDescending(tile => tile.Size)
+                .ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
+            return;
+        }
+        if (OrderIndex == 3)
+        {
+            // The easiest first: a large face is told at a glance, a tiny one is the hardest.
+            _all = [.. _all.OrderByDescending(tile => tile.Size).ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
             return;
         }
         // Photo by photo: the photos with the most still to decide first; in a photo the differences first, then left to right.
@@ -480,7 +575,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private bool InScope(FaceTileViewModel tile) =>
         BigEnough(tile) && (!IsPair || !OnlyDifferences || tile.Side != ComparedSide.Both);
 
-    private bool Wanted(FaceTileViewModel tile) => ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, _ => true };
+    private bool Wanted(FaceTileViewModel tile) => (!OnlyGroupDiffers || !IsGroupPair || tile.GroupDiffers)
+        && ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, _ => true };
 
     /// <summary>Lays the grid out again. Only called on purpose (load, filter): judging never moves the tiles.</summary>
     private void Show(FaceTileViewModel? keep = null)
@@ -633,6 +729,13 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         {
             foreach (var member in _shown.Where(other => other.Group == tile.Group && !other.IsDimmed && other.Person is null).ToList())
             {
+                if (member.TakenOut)
+                {
+                    // Taken out of the group: it is not this person. That is worth knowing too.
+                    var not = await AddAsync(member, FactKind.Person, FactAnswer.No, who.Id, null);
+                    changes.Add(new Change(member, null, not.Id));
+                    continue;
+                }
                 long? judgement = null;
                 if (!member.IsFace)
                 {
@@ -661,21 +764,44 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         await GuardAsync(async () =>
         {
             GroupNote = "Grouping…";
-            try
-            {
-                var made = await client.GroupAsync(row.Run.Id);
-                GroupNote = string.Create(CultureInfo.InvariantCulture,
-                    $"{made.Groups} groups; {made.Grouped} of {made.Faces} faces are in one, the largest has {made.Largest}.   (faces at most {made.MaxDistance:0.##} apart, at least {made.MinFaces} together)");
-            }
-            catch (MosaicApiException)
-            {
-                GroupNote = null;
-                throw;
-            }
+            // Faces the slider hides are left out of the grouping too: small faces group badly.
+            var made = await client.GroupAsync(row.Run.Id, new GroupRequest(
+                Method: GroupMethodIndex == 1 ? GroupMethod.Whispers : GroupMethod.Density, MinSize: Sizes.MinPercent / 100));
+            // The one shown until now is kept beside the new one, so the two can be held against each other.
+            var before = SelectedGrouping;
+            _wantedGrouping = made.Run.Id;
             _picking = true;
             (Other, OrderIndex) = (null, 2);
             _picking = false;
             await RefreshAsync();
+            if (before is not null && Groupings.FirstOrDefault(g => g.Grouping.Run.Id == before.Grouping.Run.Id) is { } old
+                && old.Grouping.Run.Id != made.Run.Id)
+                OtherGrouping = old;
+        });
+    }
+
+    /// <summary>
+    /// "This face does not belong to its group." With the group not named yet: it is marked, the group's
+    /// name will pass it by and a fact will say it is not that person. With the group named already: its
+    /// name is taken back and the fact "not that person" is written at once. X again undoes the mark.
+    /// </summary>
+    [RelayCommand]
+    private async Task TakeOutAsync()
+    {
+        if (Current is not { } tile || tile.Group is null) return;
+        await GuardAsync(async () =>
+        {
+            if (tile.Person is { Person: { } who } named)
+            {
+                await client.WithdrawFactAsync(named.Id);
+                tile.Person = null;
+                var not = await AddAsync(tile, FactKind.Person, FactAnswer.No, who.Id, null);
+                tile.TakenOut = true;
+                _done.Add(new Done([new Change(tile, null, not.Id)], false));
+            }
+            else tile.TakenOut = !tile.TakenOut;
+            ShowBoxes();
+            Step(1);
         });
     }
 

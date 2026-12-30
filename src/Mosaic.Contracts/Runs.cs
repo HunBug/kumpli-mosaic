@@ -67,15 +67,29 @@ public static class BuiltInTool
 {
     /// <summary>Groups the faces of a run by their embeddings. Its findings are of kind "group".</summary>
     public const string GroupFaces = "group-faces";
-    public const string GroupFacesVersion = "dbscan-1";
+}
+
+/// <summary>The ways the server can group faces. The method is the version of the grouping run.</summary>
+public static class GroupMethod
+{
+    /// <summary>Density grouping (DBSCAN): faces chained through near neighbours are one group.</summary>
+    public const string Density = "dbscan-1";
+    /// <summary>Chinese whispers: every face takes the group most of its neighbours have.</summary>
+    public const string Whispers = "whispers-1";
 }
 
 /// <param name="MaxDistance">How far apart two faces may be and still be neighbours (cosine distance, 0 to 2). Empty: the usual value for the model.</param>
 /// <param name="MinFaces">How many faces near each other make a group. Empty: 3.</param>
-public sealed record GroupRequest(double? MaxDistance = null, int? MinFaces = null);
+/// <param name="Method">One of <see cref="GroupMethod"/>. Empty: density.</param>
+/// <param name="MinSize">Faces whose box is smaller than this part of the photo are left out: small faces have poor embeddings. Empty: none is left out.</param>
+public sealed record GroupRequest(double? MaxDistance = null, int? MinFaces = null, string? Method = null, double? MinSize = null);
 
 /// <summary>What grouping a run's faces gave. The grouping is a run of its own, so it can be redone and deleted.</summary>
 /// <param name="Run">The grouping run.</param>
-/// <param name="Faces">Faces of the source run that have an embedding.</param>
+/// <param name="Faces">Faces of the source run that have an embedding and are large enough.</param>
 /// <param name="Grouped">How many of them are in a group.</param>
-public sealed record GroupingDto(RunDto Run, long SourceRun, string Model, double MaxDistance, int MinFaces, int Faces, int Groups, int Grouped, int Largest);
+/// <param name="Right">Pairs of named faces of one person that are in one group. With the next two: how good the grouping is, from what a person has named.</param>
+/// <param name="WronglyJoined">Pairs of faces of two different persons in one group.</param>
+/// <param name="WronglySplit">Pairs of faces of one person not in one group.</param>
+public sealed record GroupingDto(RunDto Run, long SourceRun, string Model, double MaxDistance, int MinFaces, int Faces, int Groups, int Grouped, int Largest,
+    string Method = GroupMethod.Density, double MinSize = 0, int Right = 0, int WronglyJoined = 0, int WronglySplit = 0);

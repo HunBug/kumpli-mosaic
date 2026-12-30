@@ -101,6 +101,41 @@ public static class RunEndpoints
     /// values, not tuned on our photos: 0.5 is what Immich uses for ArcFace; SFace spreads wider.</summary>
     private static double UsualDistance(string model) => model.StartsWith("sface", StringComparison.Ordinal) ? 0.6 : 0.5;
 
+    /// <summary>finding of the source run -> its group, for one grouping run.</summary>
+    private static async Task<Dictionary<long, int>> GroupsAsync(NpgsqlConnection conn, long groupRun, CancellationToken ct) =>
+        (await conn.QueryAsync<(long Finding, int Group)>(new CommandDefinition("""
+            select (data->>'finding')::bigint, (data->>'group')::int from finding where run_id = @groupRun and kind = 'group'
+            """, new { groupRun }, cancellationToken: ct))).ToDictionary(g => g.Finding, g => g.Group);
+
+    /// <summary>The groupings of a run with their numbers: sizes, and how they did on the faces a person has named.</summary>
+    private static async Task<List<GroupingDto>> GroupingsAsync(NpgsqlConnection conn, long sourceRun, CancellationToken ct)
+    {
+        var runs = (await conn.QueryAsync<RunRow>(new CommandDefinition(
+            RunSelect + " where r.tool = @tool and (r.settings->>'sourceRun')::bigint = @sourceRun order by r.id desc",
+            new { sourceRun, tool = BuiltInTool.GroupFaces }, cancellationToken: ct))).ToList();
+        if (runs.Count == 0) return [];
+        // The named faces of the source run: findings whose place a person fact covers exactly.
+        var named = (await conn.QueryAsync<(long Finding, long Person)>(new CommandDefinition("""
+            select f.id, k.person_id from finding f
+              join fact k on k.asset_id = f.asset_id and k.kind = 'person' and k.answer = 'yes' and k.region = f.region
+                   and not exists (select 1 from fact n where n.replaces = k.id)
+             where f.run_id = @sourceRun and f.kind = 'face' order by f.id
+            """, new { sourceRun }, cancellationToken: ct))).DistinctBy(n => n.Finding).ToList();
+        var result = new List<GroupingDto>();
+        foreach (var run in runs)
+        {
+            var groups = await GroupsAsync(conn, run.Id, ct);
+            var settings = JsonDocument.Parse(run.Settings).RootElement;
+            double Number(string name) => settings.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : 0;
+            var sizes = groups.Values.GroupBy(g => g).Select(g => g.Count()).ToList();
+            var score = Grouping.Score([.. named.Select(n => groups.GetValueOrDefault(n.Finding, Grouping.Alone))], [.. named.Select(n => n.Person)]);
+            result.Add(new GroupingDto(run.ToDto(), sourceRun, settings.TryGetProperty("model", out var model) ? model.GetString() ?? "" : "",
+                Number("maxDistance"), (int)Number("minFaces"), (int)Number("faces"), sizes.Count, groups.Count, sizes.Count == 0 ? 0 : sizes.Max(),
+                run.ToolVersion, Number("minSize"), score.Right, score.WronglyJoined, score.WronglySplit));
+        }
+        return result;
+    }
+
     private const string RunSelect = """
         select r.id as Id, r.tool as Tool, r.tool_version as ToolVersion, r.sample_id as SampleId, s.name as SampleName,
                r.kind as Kind, r.stopped as Stopped, r.created_at as CreatedAt,
@@ -276,7 +311,7 @@ public static class RunEndpoints
 
         // What a run found of one kind, each with what a person already said about that place, plus the
         // places a person marked that the run did not find. The Verify place works from this.
-        app.MapGet("/runs/{id:long}/review", async (long id, string? kind, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
+        app.MapGet("/runs/{id:long}/review", async (long id, string? kind, long? grouping, long? against, NpgsqlDataSource db, FactStore facts, CancellationToken ct) =>
         {
             var what = string.IsNullOrWhiteSpace(kind) ? FactKind.Face : kind.Trim();
             await using var conn = await db.OpenConnectionAsync(ct);
@@ -300,16 +335,25 @@ public static class RunEndpoints
             var items = new List<ReviewItemDto>();
             foreach (var asset in assets.Values)
                 items.AddRange(HeldAgainstFacts(asset, [.. findings[asset.Id].Select(f => new Place(f.Id, f.Region, f.Score))], current, what));
-            // The newest grouping of this run, when there is one: each face then carries its group.
+            // The grouping asked for, or the newest of this run: each face then carries its group.
             var groupRun = await conn.QuerySingleOrDefaultAsync<long?>(new CommandDefinition("""
-                select max(id) from run where tool = @tool and (settings->>'sourceRun')::bigint = @id
-                """, new { id, tool = BuiltInTool.GroupFaces }, cancellationToken: ct));
-            if (groupRun is { } grouping)
+                select max(id) from run where tool = @tool and (settings->>'sourceRun')::bigint = @id and (@grouping::bigint is null or id = @grouping)
+                """, new { id, tool = BuiltInTool.GroupFaces, grouping }, cancellationToken: ct));
+            if (groupRun is { } chosen)
             {
-                var groups = (await conn.QueryAsync<(long Finding, int Group)>(new CommandDefinition("""
-                    select (data->>'finding')::bigint, (data->>'group')::int from finding where run_id = @grouping and kind = 'group'
-                    """, new { grouping }, cancellationToken: ct))).ToDictionary(g => g.Finding, g => g.Group);
+                var groups = await GroupsAsync(conn, chosen, ct);
                 items = [.. items.Select(item => item.FindingId is { } finding && groups.TryGetValue(finding, out var g) ? item with { Group = g } : item)];
+                // Held against another grouping of the same run: where the two put a face differently.
+                if (against is { } other && other != chosen)
+                {
+                    var others = await GroupsAsync(conn, other, ct);
+                    var faces = items.Where(item => item.FindingId is not null).ToList();
+                    var differs = Grouping.Differs(
+                        [.. faces.Select(item => item.Group ?? Grouping.Alone)],
+                        [.. faces.Select(item => others.GetValueOrDefault(item.FindingId!.Value, Grouping.Alone))]);
+                    var differing = faces.Where((_, i) => differs[i]).Select(item => item.FindingId!.Value).ToHashSet();
+                    items = [.. items.Select(item => item.FindingId is { } finding && differing.Contains(finding) ? item with { GroupDiffers = true } : item)];
+                }
             }
             return Results.Ok(new RunReviewDto(run.ToDto(), what, items, GroupRun: groupRun));
         });
@@ -361,6 +405,11 @@ public static class RunEndpoints
         app.MapPost("/runs/{id:long}/group", async (long id, GroupRequest? request, NpgsqlDataSource db, CancellationToken ct) =>
         {
             var minFaces = request?.MinFaces ?? 3;
+            var method = string.IsNullOrWhiteSpace(request?.Method) ? GroupMethod.Density : request.Method.Trim();
+            if (method is not (GroupMethod.Density or GroupMethod.Whispers))
+                return Endpoints.Problem(400, $"The method must be {GroupMethod.Density} or {GroupMethod.Whispers}.");
+            var minSize = request?.MinSize ?? 0;
+            if (!(minSize >= 0 && minSize < 1)) return Endpoints.Problem(400, "The smallest face must be a part of the photo: 0 or more, below 1.");
             if (minFaces < 2) return Endpoints.Problem(400, "A group needs at least 2 faces.");
             if (request?.MaxDistance is { } asked && !(asked > 0 && asked < 2)) return Endpoints.Problem(400, "The distance must be above 0 and below 2.");
 
@@ -378,11 +427,15 @@ public static class RunEndpoints
             if (faces.Count == 0) return Endpoints.Problem(400, "This run has no faces with embeddings to group by.");
             // Only vectors of one model are ever compared.
             var model = faces.GroupBy(f => f.Model).OrderByDescending(g => g.Count()).First().Key;
-            faces = [.. faces.Where(f => f.Model == model)];
+            // Small faces are left out when asked: what a model makes of a dozen pixels groups badly.
+            faces = [.. faces.Where(f => f.Model == model && JsonSerializer.Deserialize<RegionDto>(f.Region, Json)?.Box is { Count: 4 } box
+                && Math.Max(box[2], box[3]) >= minSize)];
+            if (faces.Count == 0) return Endpoints.Problem(400, "No face of this run is as large as asked for.");
             var maxDistance = request?.MaxDistance ?? UsualDistance(model);
             var vectors = faces.Select(f => f.Vector.Trim('[', ']').Split(',')
                 .Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToList();
-            var groups = Grouping.ByDensity(vectors, maxDistance, minFaces);
+            var groups = method == GroupMethod.Whispers
+                ? Grouping.ByWhispers(vectors, maxDistance, minFaces) : Grouping.ByDensity(vectors, maxDistance, minFaces);
 
             await using var tx = await conn.BeginTransactionAsync(ct);
             var runId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
@@ -390,8 +443,8 @@ public static class RunEndpoints
                 values (@tool, @version, @settings::jsonb, @SampleId, @note) returning id
                 """, new
                 {
-                    tool = BuiltInTool.GroupFaces, version = BuiltInTool.GroupFacesVersion, source.SampleId,
-                    settings = JsonSerializer.Serialize(new { sourceRun = id, model, maxDistance, minFaces }),
+                    tool = BuiltInTool.GroupFaces, version = method, source.SampleId,
+                    settings = JsonSerializer.Serialize(new { sourceRun = id, model, maxDistance, minFaces, minSize, faces = faces.Count }),
                     note = $"groups of run #{id} ({source.Tool})",
                 }, tx, cancellationToken: ct));
             await conn.ExecuteAsync(new CommandDefinition("""
@@ -412,10 +465,14 @@ public static class RunEndpoints
                 }, tx, cancellationToken: ct));
             await tx.CommitAsync(ct);
 
-            var run = await conn.QuerySingleAsync<RunRow>(new CommandDefinition(RunSelect + " where r.id = @runId", new { runId }, cancellationToken: ct));
-            var sizes = grouped.GroupBy(g => g.Group).Select(g => g.Count()).ToList();
-            return Results.Created($"/runs/{runId}", new GroupingDto(run.ToDto(), id, model, maxDistance, minFaces,
-                faces.Count, sizes.Count, grouped.Count, sizes.Count == 0 ? 0 : sizes.Max()));
+            return Results.Created($"/runs/{runId}", (await GroupingsAsync(conn, id, ct)).Single(g => g.Run.Id == runId));
+        });
+
+        // Every grouping made of a run, the newest first, each with its numbers.
+        app.MapGet("/runs/{id:long}/groupings", async (long id, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            return await GroupingsAsync(conn, id, ct);
         });
 
         // A run in numbers: its findings held against the facts, by the one rule in Mosaic.Core.

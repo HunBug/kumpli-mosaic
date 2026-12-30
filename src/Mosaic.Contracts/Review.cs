@@ -7,9 +7,10 @@ namespace Mosaic.Contracts;
 /// <param name="Person">The fact that says who it is, when someone said so.</param>
 /// <param name="Side">Only when two runs are gone through together: both, first or second (see <see cref="ComparedSide"/>).
 /// For "both" the finding, box and score are the first run's.</param>
+/// <param name="GroupDiffers">When two groupings are held against each other: the other one puts this face differently.</param>
 /// <param name="Group">The group the newest grouping of the run put this face in (0 is the largest). Null: in none, or not grouped yet.</param>
 public sealed record ReviewItemDto(long? FindingId, AssetDto Asset, RegionDto Region, double? Score, FactDto? Judgement, FactDto? Person,
-    string? Side = null, int? Group = null);
+    string? Side = null, int? Group = null, bool GroupDiffers = false);
 
 /// <summary>Everything a run found of one kind, held against the facts, for the Verify place.</summary>
 /// <param name="Second">Set when two runs are gone through together: then the items are what either of them found.</param>

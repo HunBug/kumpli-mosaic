@@ -290,27 +290,49 @@ public class VerifyTests(PostgresFixture postgres)
 
         // ---- G: grouped, and shown group by group ----
         window.KeyPressQwerty(PhysicalKey.G, RawInputModifiers.None);
-        await UntilAsync(() => verify.GroupNote?.StartsWith("1 groups") == true && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null), "the groups");
-        Assert.StartsWith("1 groups; 3 of 6 faces are in one, the largest has 3.", verify.GroupNote);
+        await UntilAsync(() => verify.Groupings.Count == 1 && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null), "the groups");
+        Assert.Matches(@"^#\d+ density: 1 groups, 3 faces in one, the largest 3\.   Nothing named yet to judge it by\.$", verify.GroupNote);
         Assert.Equal(2, verify.OrderIndex);
         var tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
         Assert.Equal([0, 0, 0, null, null, null], tiles.Select(tile => tile.Group));
         Assert.Equal(["g1", "g1", "g1", null, null, null], tiles.Select(tile => tile.GroupText));
-        Assert.Equal([0.92, 0.91, 0.90, 0.50, 0.51, 0.52], tiles.Select(tile => Math.Round(tile.Score!.Value, 2)));   // in a group the surest first
+
+        // ---- A second grouping with the other method: the two are held against each other ----
+        verify.GroupMethodIndex = 1;
+        await verify.GroupCommand.ExecuteAsync(null);
+        await UntilAsync(() => verify.Groupings.Count == 2 && verify.IsGroupPair, "the second grouping");
+        Assert.Equal(("whispers", "density"), (verify.SelectedGrouping!.Method, verify.OtherGrouping!.Method));
+        await UntilAsync(() => verify.GroupNote?.Contains("\nagainst #") == true, "the line of the second grouping");
+        await UntilAsync(() => verify.Rows.SelectMany(row => row.Tiles).Count() == 6, "the faces again");
+        Assert.All(verify.Rows.SelectMany(row => row.Tiles), tile => Assert.False(tile.GroupDiffers));   // here both methods agree
+        verify.OnlyGroupDiffers = true;
+        Assert.Same(verify.Current, verify.Rows.SelectMany(row => row.Tiles).Single());   // nothing differs: only the face one is on stays in sight
+        verify.OnlyGroupDiffers = false;
+        var before = verify.Rows[0].Tiles[0];
+        verify.OneGroupingCommand.Execute(null);
+        await UntilAsync(() => !verify.IsGroupPair && verify.Rows.Count > 0 && !ReferenceEquals(verify.Rows[0].Tiles[0], before)
+            && verify.Rows.SelectMany(row => row.Tiles).Count() == 6, "one grouping again, loaded anew");
+        tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal([0, 0, 0, null, null, null], tiles.Select(tile => tile.Group));
         Assert.EndsWith("group 1: 3 faces", verify.CurrentTitle);
-        Assert.Single(verify.Runs);                                         // the grouping is a run, but not one to verify
-        Assert.Equal(2, (await api.GetFromJsonAsync<List<RunDto>>("/runs"))!.Count);
+        Assert.Single(verify.Runs);                                         // a grouping is a run, but not one to verify
+        Assert.Equal(3, (await api.GetFromJsonAsync<List<RunDto>>("/runs"))!.Count);
 
         // ---- One of the group is somebody else: taken out first. Then the name goes to the rest, one fact per face. ----
         tiles[2].SelectCommand.Execute(null);
-        await verify.RejectCommand.ExecuteAsync(null);
+        window.KeyPressQwerty(PhysicalKey.X, RawInputModifiers.None);
+        await UntilAsync(() => tiles[2].TakenOut, "the face taken out of the group");
+        Assert.Equal(("taken out", true), (tiles[2].Caption, tiles[2].IsGuess));   // still a guess: nothing is said about it being a face
         tiles[0].SelectCommand.Execute(null);
         window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.None);
         window.KeyTextInput("Maa");
         await UntilAsync(() => verify.NameText == "Maa", "the typed name");
         window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.Shift);
-        await UntilAsync(() => tiles[0].Person is not null && tiles[1].Person is not null, "the names of the group");
-        Assert.Equal([("Maa", true), ("Maa", true), ("not a face", false)], tiles.Take(3).Select(tile => (tile.Caption, tile.IsFace)));
+        await UntilAsync(() => tiles[0].Person is not null && tiles[1].Person is not null && ReferenceEquals(verify.Current, tiles[3]), "the names of the group");
+        Assert.Equal([("Maa", true), ("Maa", true), ("taken out", false)], tiles.Take(3).Select(tile => (tile.Caption, tile.IsFace)));
+        // The one taken out: a fact says it is not Maa.
+        var notMaa = (await FactsAsync(api, tiles[2].Asset.Id)).Single();
+        Assert.Equal(("person", "no", "Maa"), (notMaa.Kind, notMaa.Answer, notMaa.Person!.Name));
         Assert.All(tiles.Skip(3), tile => Assert.True(tile.IsGuess));       // nobody outside the group
         Assert.Same(tiles[3], verify.Current);                              // on to what comes after the group
         Assert.Single((await api.GetFromJsonAsync<List<PersonDto>>("/persons"))!);
@@ -330,7 +352,7 @@ public class VerifyTests(PostgresFixture postgres)
         await verify.UndoCommand.ExecuteAsync(null);
         Assert.All(tiles.Take(2), tile => Assert.True(tile.IsGuess && tile.Person is null));
         Assert.Empty(await FactsAsync(api, tiles[0].Asset.Id));
-        Assert.True(tiles[2].IsNotFace);                                    // the earlier answer is not touched
+        Assert.Empty(await FactsAsync(api, tiles[2].Asset.Id));             // "not Maa" went with the same undo
 
         // ---- "Who is this?": one face named, the next one of the same person is offered that name; 1 takes it ----
         tiles[0].SelectCommand.Execute(null);
@@ -365,7 +387,7 @@ public class VerifyTests(PostgresFixture postgres)
         }
         // Every key the Verify place answers to is among its tips.
         var keys = string.Join(" ", main.Verify.Tips.Select(tip => tip.Keys));
-        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "G", "PgDn", "Shift+Enter", "1 … 9", "Slider", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
+        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "G", "X", "PgDn", "Shift+Enter", "1 … 9", "Slider", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
         Screenshot(window, "tips");
         window.Close();
     }

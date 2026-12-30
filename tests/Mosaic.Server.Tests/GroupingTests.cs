@@ -67,6 +67,33 @@ public class GroupingTests(PostgresFixture postgres)
         Assert.Equal((0, 0), (strict.Groups, strict.Grouped));
         Assert.All((await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review"))!.Items, item => Assert.Null(item.Group));
 
+        // The other method, held against the first grouping: here they agree on every face.
+        var whispers = (await (await client.PostAsJsonAsync($"/runs/{run.Id}/group", new GroupRequest(MaxDistance: 0.2, Method: GroupMethod.Whispers))).Content.ReadFromJsonAsync<GroupingDto>())!;
+        Assert.Equal((GroupMethod.Whispers, 1, 3), (whispers.Method, whispers.Groups, whispers.Grouped));
+        var same = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?grouping={whispers.Run.Id}&against={made.Run.Id}"))!;
+        Assert.Equal(whispers.Run.Id, same.GroupRun);
+        Assert.All(same.Items, item => Assert.False(item.GroupDiffers));
+        // Against the grouping that found nothing: the three grouped faces are where they differ.
+        var differing = (await client.GetFromJsonAsync<RunReviewDto>($"/runs/{run.Id}/review?grouping={made.Run.Id}&against={strict.Run.Id}"))!;
+        Assert.Equal(3, differing.Items.Count(item => item.GroupDiffers));
+        Assert.All(differing.Items.Where(item => item.GroupDiffers), item => Assert.Equal(0, item.Group));
+
+        // Small faces can be left out: with a bar above every face nothing is left to group.
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/runs/{run.Id}/group", new GroupRequest(MinSize: 0.5))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/runs/{run.Id}/group", new GroupRequest(Method: "magic"))).StatusCode);
+
+        // Two of the three alike faces are named as one person, and one stranger as another: the groupings get numbers.
+        var one = await (await client.PostAsJsonAsync("/persons", new CreatePersonRequest("Maa"))).Content.ReadFromJsonAsync<PersonDto>();
+        var two = await (await client.PostAsJsonAsync("/persons", new CreatePersonRequest("Boo"))).Content.ReadFromJsonAsync<PersonDto>();
+        var lefts = review.Items.Where(i => i.Region.Box![0] < 0.5).ToList();
+        var right = review.Items.First(i => i.Region.Box![0] > 0.5);
+        foreach (var left in lefts.Take(2))
+            await client.PostAsJsonAsync("/facts", new CreateFactRequest(left.Asset.Id, "person", "yes", FromFinding: left.FindingId, PersonId: one!.Id, By: "boo"));
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(right.Asset.Id, "person", "yes", FromFinding: right.FindingId, PersonId: two!.Id, By: "boo"));
+        var listed = (await client.GetFromJsonAsync<List<GroupingDto>>($"/runs/{run.Id}/groupings"))!;
+        Assert.Equal([whispers.Run.Id, strict.Run.Id, made.Run.Id], listed.Select(g => g.Run.Id));   // the newest first
+        Assert.Equal([(1, 0, 0), (0, 0, 1), (1, 0, 0)], listed.Select(g => (g.Right, g.WronglyJoined, g.WronglySplit)));
+
         // What cannot be grouped is refused.
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/runs/{made.Run.Id}/group", new GroupRequest())).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync($"/runs/{run.Id}/group", new GroupRequest(MinFaces: 1))).StatusCode);
@@ -74,7 +101,7 @@ public class GroupingTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/runs/999999/group", new GroupRequest())).StatusCode);
 
         // The groupings go when their run goes.
-        Assert.Equal(3, (await client.GetFromJsonAsync<List<RunDto>>("/runs"))!.Count);
+        Assert.Equal(4, (await client.GetFromJsonAsync<List<RunDto>>("/runs"))!.Count);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/runs/{run.Id}")).StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<List<RunDto>>("/runs"))!);
     }
