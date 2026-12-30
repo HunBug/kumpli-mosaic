@@ -11,6 +11,7 @@
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Connect again" Command="{Binding ConnectCommand}"
                         IsVisible="{Binding !IsConnected}" Padding="8,2" />
+                <CheckBox DockPanel.Dock="Right" Content="Tips (F1)" IsChecked="{Binding Look.ShowTips}" Focusable="False" Margin="12,0,0,0" />
                 <CheckBox DockPanel.Dock="Right" Content="Close-up (C)" IsChecked="{Binding Look.CloseUp}" Focusable="False" Margin="12,0,0,0"
                           ToolTip.Tip="A large photo zooms to the face in question by itself." />
                 <CheckBox DockPanel.Dock="Right" Content="Lighten (L)" IsChecked="{Binding Look.Lighten}" Focusable="False" Margin="12,0,0,0"
@@ -19,7 +20,7 @@
             </DockPanel>
         </Border>
         <!-- The tips of the screen that is open: every key and mouse move it knows. -->
-        <Border DockPanel.Dock="Bottom" Padding="10,5,10,2" Background="#30000000" IsVisible="{Binding Current.Tips.Count}">
+        <Border DockPanel.Dock="Bottom" Padding="10,5,10,2" Background="#30000000" IsVisible="{Binding Look.ShowTips}">
             <ItemsControl ItemsSource="{Binding Current.Tips}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>

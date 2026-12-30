@@ -13,6 +13,13 @@ public partial class VerifyView : UserControl
     {
         InitializeComponent();
         GridScroll.SizeChanged += (_, e) => (DataContext as VerifyViewModel)?.SetGridWidth(e.NewSize.Width);
+        // Ctrl+click on a box: that face, and its name can be typed at once.
+        Photo.PickedWith += (_, keys) =>
+        {
+            if (!keys.HasFlag(KeyModifiers.Control) || DataContext is not VerifyViewModel viewModel) return;
+            viewModel.ChoosingAsked = false;
+            NameBox.Focus();
+        };
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

@@ -13,7 +13,12 @@ public sealed partial class PictureLook : ObservableObject
         new("Right double click", "the whole photo again"),
         new("L", "lighten: levels set right, for dark photos and faces in the shade (only on screen)"),
         new("C", "close-up: the photo zooms to the face in question by itself"),
+        new("F1", "these tips off / on (more room for the photo)"),
     ];
+
+    /// <summary>The tips at the bottom of the window are shown. On unless switched off, to give the photo more room.</summary>
+    [ObservableProperty]
+    public partial bool ShowTips { get; set; } = true;
 
     /// <summary>Dark pictures are shown with their levels set right.</summary>
     [ObservableProperty]

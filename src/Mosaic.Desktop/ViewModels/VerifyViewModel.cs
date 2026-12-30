@@ -59,6 +59,11 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
     [NotifyPropertyChangedFor(nameof(Caption))]
     public partial IReadOnlyList<PersonDto> NotPersons { get; set; } = item.NotPersons ?? [];
 
+    /// <summary>When the faces that look like one person are listed: how far this one is from that person's named faces.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Caption))]
+    public partial double? Likeness { get; set; }
+
     public bool IsNot(PersonDto who) => NotPersons.Any(person => person.Id == who.Id);
 
     [ObservableProperty]
@@ -90,7 +95,8 @@ public sealed partial class FaceTileViewModel(ReviewItemDto item, PictureCache p
 
     public string Caption => TakenOut && Person is null ? "taken out" : Person?.Person?.Name
         ?? (IsNotFace ? "not a face" : IsIgnored ? "ignored" : NotPersons.Count > 0 ? "not " + NotPersons[^1].Name
-            : FindingId is null ? "drawn by hand" : SideText + ScoreText);
+            : FindingId is null ? "drawn by hand"
+            : Likeness is { } far ? string.Create(CultureInfo.InvariantCulture, $"≈ {far:0.00}") : SideText + ScoreText);
 
     [RelayCommand]
     private void Select() => select(this);
@@ -102,6 +108,9 @@ public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
 public sealed record PersonChoice(PersonDto? Person, int Faces)
 {
     public string Title => Person is null ? "(everyone)" : $"{Person.Name}  ({Faces})";
+
+    /// <summary>The same person in the "looks like" picker.</summary>
+    public string LikeTitle => Person is null ? "(nobody)" : Person.Name;
 }
 
 /// <summary>One grouping of a run, as the picker shows it.</summary>
@@ -155,6 +164,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         new("G", "group the faces of the run with the method picked; faces the slider hides are left out"),
         new("X", "take this face out of its group: the group's name passes it by (X again puts it back); on a named face: the name is wrong, take it back"),
         new("Named: a person", "only the faces with that name, to check them; X on a wrong one"),
+        new("Looks like: a person", "the faces without a name that look like that person, the likeliest first; Y it is they, N not they"),
+        new("Ctrl+click a box", "that face, and the name box opens for it"),
         new("Two faces in one box", "F (not a face), then drag a box on each face in the photo"),
         new("PgDn / PgUp", "next / previous group"),
         new("Shift+Enter in the name", "the name goes to the whole group (take the odd ones out first with N, I or their own name)"),
@@ -234,9 +245,57 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         if (!_picking) Show(keep: value?.Person is null ? Current : null);
     }
 
+    /// <summary>
+    /// "Where else is this person?" The list is the faces with no name that look like the named faces of this
+    /// person, the likeliest first, and the question "is this they?" is on for all of them.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLooking))]
+    public partial PersonChoice? LikePerson { get; set; }
+
+    public bool IsLooking => LikePerson?.Person is not null;
+
+    private Dictionary<long, double> _likeness = [];
+
+    partial void OnLikePersonChanged(PersonChoice? value)
+    {
+        if (!_picking) _ = LookAsync();
+    }
+
+    /// <summary>Asks which faces look like the person picked, and lists them; with nobody picked, the usual list again.</summary>
+    private async Task LookAsync()
+    {
+        var who = LikePerson?.Person;
+        try
+        {
+            _likeness = who is not null && SelectedRun is { } run
+                ? (await client.LooksLikeAsync(run.Run.Id, who.Id)).ToDictionary(like => like.FindingId, like => like.Distance) : [];
+        }
+        catch (MosaicApiException e)
+        {
+            (_likeness, Error) = ([], e.Message);
+        }
+        if (LikePerson?.Person?.Id != who?.Id) return;   // another one was picked meanwhile
+        foreach (var tile in _all) tile.Likeness = tile.FindingId is { } id && _likeness.TryGetValue(id, out var far) ? far : null;
+        if (who is null)
+        {
+            if (_askedEverywhere) StopAsking();
+        }
+        else
+        {
+            _picking = true;
+            SelectedPerson = People.FirstOrDefault();
+            _picking = false;
+            (_askedEverywhere, _askedGroup, AskNote, Asked) = (true, null, null, who);
+        }
+        Sort();
+        Show();
+        if (who is not null && _shown.Count == 0) AskNote = $"No face without a name looks like {who.Name} (any more). Name a few more of them, or pick (nobody).";
+    }
+
     private void ListPeople()
     {
-        var chosen = SelectedPerson?.Person?.Id;
+        var (chosen, like) = (SelectedPerson?.Person?.Id, LikePerson?.Person?.Id);
         var faces = _all.Where(tile => tile.Person?.Person is not null).GroupBy(tile => tile.Person!.Person!.Id).ToDictionary(g => g.Key, g => g.Count());
         _picking = true;
         try
@@ -245,6 +304,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             People.Add(new PersonChoice(null, 0));
             foreach (var person in _persons.Where(p => faces.ContainsKey(p.Id))) People.Add(new PersonChoice(person, faces[person.Id]));
             SelectedPerson = People.FirstOrDefault(choice => choice.Person?.Id == chosen) ?? People[0];
+            LikePerson = People.FirstOrDefault(choice => choice.Person?.Id == like) ?? People[0];
         }
         finally
         {
@@ -405,6 +465,9 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     /// <summary>The group the name is asked about (null: the faces in no group).</summary>
     private int? _askedGroup;
 
+    /// <summary>The name is asked about for every face in the list, not for one group ("looks like").</summary>
+    private bool _askedEverywhere;
+
     public bool IsAsking => Asked is not null;
 
     [ObservableProperty]
@@ -412,8 +475,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     public partial string? AskNote { get; set; }
 
     public string AskText => Asked is not { } who ? ""
-        : $"Is this {who.Name}?   Y yes   ·   N not {who.Name}   ·   F not a face   ·   I ignore   ·   Space later   ·   Shift+Y all the rest of the group   ·   Esc done"
-          + (AskNote is null ? "" : "\n" + AskNote);
+        : $"Is this {who.Name}?" + (AskNote is null ? "" : "\n" + AskNote);
 
     public string YesLabel => Asked is { } who ? $"Yes, {who.Name} (Y)" : "Face (Y)";
 
@@ -437,7 +499,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         await GuardAsync(async () =>
         {
             if (await MeantAsync(emptyTakesFirst: true) is not { } who) return;
-            (_askedGroup, AskNote, Asked) = (tile.Group, null, who);
+            (_askedEverywhere, _askedGroup, AskNote, Asked) = (false, tile.Group, null, who);
             NameText = "";
             // Start at a face that still needs the answer.
             if (!AskOpen(tile)) AskStep();
@@ -445,10 +507,16 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     }
 
     [RelayCommand]
-    private void StopAsking() => (Asked, AskNote, ChoosingAsked) = (null, null, false);
+    private void StopAsking()
+    {
+        var looking = _askedEverywhere;
+        (Asked, AskNote, ChoosingAsked, _askedEverywhere) = (null, null, false, false);
+        // The list of look-alikes is only there for the question: with it over, the usual list comes back.
+        if (looking && IsLooking) LikePerson = People.FirstOrDefault();
+    }
 
     /// <summary>Still needs an answer to "is this they?": of the group asked about, a face with no name and no "not they".</summary>
-    private bool AskOpen(FaceTileViewModel tile) => Asked is { } who && tile.Group == _askedGroup && tile.Person is null && !tile.IsDimmed && !tile.IsNot(who);
+    private bool AskOpen(FaceTileViewModel tile) => Asked is { } who && (_askedEverywhere || tile.Group == _askedGroup) && tile.Person is null && !tile.IsDimmed && !tile.IsNot(who);
 
     /// <summary>On to the next face of the group that still needs the answer; after the last, back to the ones left for later.</summary>
     private void AskStep()
@@ -459,7 +527,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         var at = _shown.IndexOf(tile);
         var next = _shown.Skip(at + 1).FirstOrDefault(AskOpen) ?? _shown.Take(Math.Max(at, 0)).FirstOrDefault(AskOpen);
         AskNote = next is null && !AskOpen(tile)
-            ? (_askedGroup is null ? "Every face here has its answer." : "Every face of this group has its answer. PgDn: the next group.") : null;
+            ? (_askedEverywhere ? "Every face in this list has its answer. F5 looks again, with what you have named since."
+                : _askedGroup is null ? "Every face here has its answer." : "Every face of this group has its answer. PgDn: the next group.") : null;
         if (next is not null) Current = next;
     }
 
@@ -569,7 +638,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         ShowBoxes();
         OnPropertyChanged(nameof(CurrentRow));
         // A name is asked about for one group: on a face of another group the question is over.
-        if (Asked is not null && newValue is not null && newValue.Group != _askedGroup) StopAsking();
+        if (Asked is not null && !_askedEverywhere && newValue is not null && newValue.Group != _askedGroup) StopAsking();
+        ShowProgress();
         _ = AskWhoAsync(newValue);
     }
 
@@ -712,6 +782,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             _all = [.. review.Items.Where(item => item.Region.Box is { Count: 4 })
                 .Select(item => new FaceTileViewModel(item, pictures, tile => Current = tile))];
             ListPeople();
+            if (IsLooking) await LookAsync();
             Sort();
             Show();
             if (asked?.Asset is { } assetId && _shown.FirstOrDefault(tile => tile.Asset.Id == assetId) is { } there) Current = there;
@@ -725,6 +796,12 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
 
     private void Sort()
     {
+        if (IsLooking)
+        {
+            // The likeliest first; what does not look like the person is not in the list anyway.
+            _all = [.. _all.OrderBy(tile => tile.Likeness ?? double.MaxValue).ThenBy(tile => tile.Asset.Id).ThenBy(tile => tile.FindingId)];
+            return;
+        }
         if (OrderIndex == 0)
         {
             // The least certain first: that is where a tool is most often wrong. What was drawn by hand comes last.
@@ -773,7 +850,8 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     private bool InScope(FaceTileViewModel tile) =>
         BigEnough(tile) && (!IsPair || !OnlyDifferences || tile.Side != ComparedSide.Both);
 
-    private bool Wanted(FaceTileViewModel tile) => SelectedPerson?.Person is { } who ? tile.Person?.Person?.Id == who.Id
+    private bool Wanted(FaceTileViewModel tile) => LikePerson?.Person is { } like ? tile.Likeness is not null && tile.Person is null && !tile.IsDimmed && !tile.IsNot(like)
+        : SelectedPerson?.Person is { } who ? tile.Person?.Person?.Id == who.Id
         : (!OnlyGroupDiffers || !IsGroupPair || tile.GroupDiffers)
         && ShowIndex switch { 0 => tile.IsGuess, 1 => !tile.IsGuess, 3 => tile.Person is null && !tile.IsDimmed, _ => true };
 
@@ -800,6 +878,44 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
                 $"{faces + notFaces + ignored} of {_scope.Count} {what} judged: {faces} faces, {notFaces} not faces, {ignored} ignored.   {_scope.Count(tile => tile.Person is not null)} named.   {_scope.Count(tile => tile.FindingId is null)} drawn by hand.")
               + (_scope.Count < _all.Count ? string.Create(CultureInfo.InvariantCulture, $"   {_all.Count - _scope.Count} left out.") : "");
         OnPropertyChanged(nameof(CurrentTitle));
+        ShowProgress();
+    }
+
+    // ---- how far the group is ----
+
+    /// <summary>Of the current face's group (or, looking for one person, of the list): how many faces, and how many have an answer.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProgress))]
+    public partial int ProgressTotal { get; set; }
+
+    [ObservableProperty]
+    public partial int ProgressDone { get; set; }
+
+    [ObservableProperty]
+    public partial string ProgressText { get; set; } = "";
+
+    /// <summary>Nothing of the group is left to answer.</summary>
+    [ObservableProperty]
+    public partial bool ProgressComplete { get; set; }
+
+    public bool HasProgress => ProgressTotal > 0;
+
+    /// <summary>A face has its answer when it is named, said not to be somebody, taken out, not a face or ignored.</summary>
+    private static bool Answered(FaceTileViewModel tile) => tile.Person is not null || tile.IsDimmed || tile.NotPersons.Count > 0 || tile.TakenOut;
+
+    private void ShowProgress()
+    {
+        if (Current is not { } tile || (!IsLooking && tile.Group is null))
+        {
+            (ProgressTotal, ProgressDone, ProgressText, ProgressComplete) = (0, 0, "", false);
+            return;
+        }
+        var faces = IsLooking ? _shown : [.. _scope.Where(other => other.Group == tile.Group)];
+        var (done, named) = (faces.Count(Answered), faces.Count(other => other.Person is not null));
+        (ProgressTotal, ProgressDone, ProgressComplete) = (faces.Count, done, faces.Count > 0 && done == faces.Count);
+        var what = IsLooking ? $"Looks like {LikePerson!.Person!.Name}" : string.Create(CultureInfo.InvariantCulture, $"Group {tile.Group + 1}");
+        ProgressText = string.Create(CultureInfo.InvariantCulture, $"{what}: {done} of {faces.Count} answered, {named} named")
+            + (ProgressComplete ? (IsLooking ? ".   ✔ Done." : ".   ✔ Done: PgDn goes to the next group.") : string.Create(CultureInfo.InvariantCulture, $", {faces.Count - done} to go."));
     }
 
     // ---- the keys ----

@@ -19,8 +19,10 @@ public partial class MainWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Handled || e.Source is TextBox || e.KeyModifiers != KeyModifiers.None || DataContext is not MainWindowViewModel viewModel) return;
-        if (e.Key == Key.L) viewModel.Look.Lighten = !viewModel.Look.Lighten;
+        if (e.Handled || e.KeyModifiers != KeyModifiers.None || DataContext is not MainWindowViewModel viewModel) return;
+        if (e.Key == Key.F1) viewModel.Look.ShowTips = !viewModel.Look.ShowTips;
+        else if (e.Source is TextBox) return;
+        else if (e.Key == Key.L) viewModel.Look.Lighten = !viewModel.Look.Lighten;
         else if (e.Key == Key.C) viewModel.Look.CloseUp = !viewModel.Look.CloseUp;
         else return;
         e.Handled = true;

@@ -64,6 +64,9 @@ public sealed class BoxImage : Control
 
     public const double MaxZoom = 12;
 
+    /// <summary>After a click on a box was given to <see cref="PickedCommand"/>: the box, and the keys held down with the click.</summary>
+    public event Action<BoxMark, KeyModifiers>? PickedWith;
+
     private Point? _dragFrom;
     private Point _dragTo;
     private Point? _panFrom;
@@ -251,7 +254,10 @@ public sealed class BoxImage : Control
             if (DrawnCommand?.CanExecute(box) == true) DrawnCommand.Execute(box);
         }
         else if (PictureFit.Picked(Boxes ?? [], to, picture) is { } picked && PickedCommand?.CanExecute(picked) == true)
+        {
             PickedCommand.Execute(picked);
+            PickedWith?.Invoke(picked, e.KeyModifiers);
+        }
     }
 }
 

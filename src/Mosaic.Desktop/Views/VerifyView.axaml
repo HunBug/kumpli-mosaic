@@ -51,6 +51,13 @@
                         </ComboBox.ItemTemplate>
                     </ComboBox>
                     <CheckBox Content="Only differences" IsChecked="{Binding OnlyDifferences}" IsVisible="{Binding IsPair}" Focusable="False" />
+                    <TextBlock Text="Looks like" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding LikePerson}" Focusable="False" MinWidth="130"
+                              ToolTip.Tip="The faces without a name that look like this person's named faces, the likeliest first. Then Y: it is they, N: not they.">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PersonChoice"><TextBlock Text="{Binding LikeTitle}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                     <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,14,4">
@@ -135,6 +142,13 @@
                 <TextBlock Text="{Binding CurrentTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                <StackPanel Spacing="2" IsVisible="{Binding HasProgress}">
+                    <Panel>
+                        <TextBlock Text="{Binding ProgressText}" FontSize="12" IsVisible="{Binding !ProgressComplete}" />
+                        <TextBlock Text="{Binding ProgressText}" FontSize="12" FontWeight="SemiBold" Foreground="#FF4CD964" IsVisible="{Binding ProgressComplete}" />
+                    </Panel>
+                    <ProgressBar Minimum="0" Maximum="{Binding ProgressTotal}" Value="{Binding ProgressDone}" Height="6" MinHeight="6" Foreground="#FF4CD964" />
+                </StackPanel>
                 <Border Background="#553F8CFF" BorderBrush="#FF3F8CFF" BorderThickness="1" CornerRadius="3" Padding="8,5" IsVisible="{Binding IsAsking}">
                     <TextBlock Text="{Binding AskText}" TextWrapping="Wrap" FontWeight="SemiBold" />
                 </Border>
@@ -147,10 +161,10 @@
                     <Button Content="Done (Esc)" Command="{Binding StopAskingCommand}" Focusable="False" Margin="0,0,6,4" IsVisible="{Binding IsAsking}" />
                     <Button Content="Ignore (I)" Command="{Binding IgnoreCommand}" Focusable="False" Margin="0,0,6,4"
                             ToolTip.Tip="Leave it out: too small, too blurred, one of a crowd. It counts neither for nor against a tool, and is not asked again." />
-                    <Button Content="Skip (Space)" Command="{Binding MoveCommand}" CommandParameter="next" Focusable="False" Margin="0,0,6,4" />
+                    <Button Content="Later (Space)" Command="{Binding MoveCommand}" CommandParameter="next" Focusable="False" Margin="0,0,6,4" />
                     <Button Content="Undo (U)" Command="{Binding UndoCommand}" Focusable="False" Margin="0,0,6,4" />
                 </WrapPanel>
-                <WrapPanel>
+                <WrapPanel IsVisible="{Binding !IsAsking}">
                     <TextBlock Text="The rest of this photo:" VerticalAlignment="Center" Margin="0,0,6,4" Opacity="0.8" />
                     <Button Content="none is a face (Shift+N)" Command="{Binding RejectRestCommand}" Focusable="False" Margin="0,0,6,4" />
                     <Button Content="ignore (Shift+I)" Command="{Binding IgnoreRestCommand}" Focusable="False" Margin="0,0,6,4" />
@@ -173,7 +187,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </StackPanel>
-            <controls:BoxImage Source="{Binding CurrentPicture^}" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" CloseUp="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.CloseUp}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
+            <controls:BoxImage x:Name="Photo" Source="{Binding CurrentPicture^}" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" CloseUp="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.CloseUp}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
                                PickedCommand="{Binding PickedCommand}"
                                HorizontalAlignment="Center" VerticalAlignment="Center" Cursor="Cross" />
         </DockPanel>

@@ -135,6 +135,14 @@ public class GroupingTests(PostgresFixture postgres)
         // A face is never offered its own name as a guess.
         Assert.DoesNotContain((await client.GetFromJsonAsync<List<WhoDto>>($"/findings/{lefts[0].FindingId}/who"))!, w => w.Person.Name == "Maa");
         Assert.Empty((await client.GetFromJsonAsync<List<WhoDto>>("/findings/999999/who"))!);
+
+        // The other way round: where else is Maa? The other left faces, the likeliest first; not her named face
+        // itself, and nobody who looks like somebody else.
+        var like = (await client.GetFromJsonAsync<List<LooksLikeDto>>($"/runs/{run.Id}/looks-like/{maa.Id}"))!;
+        Assert.Equal(lefts.Skip(1).Select(i => i.FindingId!.Value).Order(), like.Select(l => l.FindingId).Order());
+        Assert.Equal(like.Select(l => l.Distance).Order(), like.Select(l => l.Distance));
+        Assert.All(like, l => Assert.InRange(l.Distance, 0, 0.05));
+        Assert.Empty((await client.GetFromJsonAsync<List<LooksLikeDto>>($"/runs/{run.Id}/looks-like/999999"))!);
     }
 
     [Fact]

@@ -92,6 +92,29 @@ The quickest way through a group: say once whose group it is, then answer face b
 - A face that is somebody else you know: press the number of that name below the box; the question stays on.
 - **Show: No name yet** lists only faces that still have no name: good for a second pass.
 
+## Find more faces of one person
+
+When a person has some named faces, the app can look for the rest.
+
+1. **Verify**, the **Looks like** picker: choose the person.
+2. The list is now the faces **without a name** that look like that person's named faces, the likeliest first (the number under a face: 0 the same, larger is less alike). The question "Is this …?" is on.
+3. `Y` it is they, `N` not they, `F` not a face, `I` ignore, `Space` later. The first ones are nearly always right; stop when the wrong ones take over.
+4. `F5` looks again with what you have named since: more named faces find more.
+5. `Esc`, or **Looks like: (nobody)**, brings the usual list back.
+
+- Faces you said are not that person are never offered for them again.
+- This looks through the whole run, not one group: it finds the person in other groups and among the faces in no group.
+
+## How far a group is
+
+- Above the buttons, a line and a bar say how far the current group is: "Group 3: 12 of 40 answered, 10 named, 28 to go".
+- When nothing is left it turns green: "✔ Done: PgDn goes to the next group". While a name is asked about, the app stays in the group on purpose, so the name cannot spill into the next one.
+
+## Name a face you click
+
+- **Click** a box on the photo: that face is the one in question. Then a number key, `P`, or `Y` / `N`.
+- **Ctrl+click** a box: the same, and the name box opens at once: type, `Enter`.
+
 ## Check the names you gave
 
 1. **Verify**, the **Named** picker: choose a person. Only the faces with that name are shown, with how many there are.
@@ -128,6 +151,7 @@ Works on every large photo (Samples, Results, Compare, Verify).
 - All of this is only how the photo is shown. The file, the boxes and what a tool gets do not change.
 - Zoomed in, boxes are drawn and clicked as before (left button).
 - The photo is a reduced copy: zoomed far in, it gets soft.
+- `F1` hides the tips at the bottom (and shows them again): more room for the photo.
 
 ## Pick a known name
 

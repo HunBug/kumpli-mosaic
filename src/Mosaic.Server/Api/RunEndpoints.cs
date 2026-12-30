@@ -428,6 +428,33 @@ public static class RunEndpoints
             return Results.Ok(new RunReviewDto(run.ToDto(), what, items, GroupRun: groupRun));
         });
 
+        // "Where else is this person?" The faces of a run that look like the named faces of one person, the
+        // likeliest first. The other way round of "who is this?", with the same rule: same model only, and a
+        // named face is a finding whose place a person fact covers exactly. Faces that are named already or
+        // said not to be this person are left to the caller, who has them. A guess, never written anywhere.
+        app.MapGet("/runs/{id:long}/looks-like/{person:long}", async (long id, long person, double? maxDistance, NpgsqlDataSource db, CancellationToken ct) =>
+        {
+            await using var conn = await db.OpenConnectionAsync(ct);
+            var rows = await conn.QueryAsync<(long FindingId, double Distance)>(new CommandDefinition("""
+                with named as (
+                    select e.finding_id, e.model, e.dims, e.embedding
+                      from fact k
+                      join finding f on f.asset_id = k.asset_id and f.region = k.region
+                      join finding_embedding e on e.finding_id = f.id
+                     where k.kind = 'person' and k.answer = 'yes' and k.person_id = @person
+                       and not exists (select 1 from fact n where n.replaces = k.id))
+                select t.finding_id, min(n.embedding <=> t.embedding)::float8
+                  from finding ft
+                  join finding_embedding t on t.finding_id = ft.id
+                  join named n on n.model = t.model and n.dims = t.dims and n.finding_id <> t.finding_id
+                 where ft.run_id = @id
+                 group by t.finding_id
+                having min(n.embedding <=> t.embedding) <= @bar
+                 order by 2, 1
+                """, new { id, person, bar = maxDistance ?? NearEnough }, cancellationToken: ct));
+            return rows.Select(r => new LooksLikeDto(r.FindingId, Math.Round(r.Distance, 4)));
+        });
+
         // "Who is this?" For a face a tool found: the persons whose named faces look most like it. A named
         // face is a finding whose place a person fact covers exactly (the fact was made from that finding).
         // Only vectors of the same model are compared. A guess to offer, never written anywhere. A person the

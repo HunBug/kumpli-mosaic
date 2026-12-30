@@ -520,6 +520,87 @@ public class VerifyTests(PostgresFixture postgres)
     }
 
     [AvaloniaFact]
+    public async Task How_far_a_group_is_the_faces_that_look_like_one_person_and_a_name_for_a_clicked_box()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync();
+        var api = app.CreateClient();
+        await RunAsync(api, alike: true);
+        var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        main.OpenCommand.Execute(main.Places.Single(place => place.Name == "Verify"));
+        var verify = main.Verify;
+        await UntilAsync(() => verify.Rows.Count > 0 && !verify.IsLoading, "the faces");
+        Assert.False(verify.HasProgress);                                   // no groups yet: nothing to be far in
+        window.KeyPressQwerty(PhysicalKey.G, RawInputModifiers.None);
+        await UntilAsync(() => verify.Groupings.Count == 1 && verify.Rows.SelectMany(row => row.Tiles).Any(tile => tile.Group is not null) && !verify.IsLoading, "the groups");
+        var tiles = verify.Rows.SelectMany(row => row.Tiles).ToList();
+
+        // ---- How far the group is: said in words and as a bar, and plainly when it is done ----
+        Assert.Equal(("Group 1: 0 of 3 answered, 0 named, 3 to go.", 3, 0, false), (verify.ProgressText, verify.ProgressTotal, verify.ProgressDone, verify.ProgressComplete));
+        verify.NameText = "Maa";
+        await verify.NameCommand.ExecuteAsync(null);
+        Assert.Equal(("Group 1: 1 of 3 answered, 1 named, 2 to go.", 1), (verify.ProgressText, verify.ProgressDone));
+        tiles[3].SelectCommand.Execute(null);
+        Assert.False(verify.HasProgress);                                   // a face in no group
+
+        // ---- "Looks like Maa": the faces without a name that look like her, the likeliest first, and the question is on ----
+        window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
+        await UntilAsync(() => verify.Rows.Count > 0 && !tiles.Contains(verify.Rows[0].Tiles[0]) && !verify.IsLoading, "the faces and the people");
+        Assert.Equal(["(nobody)", "Maa"], verify.People.Select(choice => choice.LikeTitle));
+        verify.LikePerson = verify.People[1];
+        await UntilAsync(() => verify.IsAsking && verify.Rows.SelectMany(row => row.Tiles).Count() == 2, "the faces that look like her");
+        var alike = verify.Rows.SelectMany(row => row.Tiles).ToList();
+        Assert.Equal([(0, "≈ 0.00"), (0, "≈ 0.01")], alike.Select(tile => (tile.Group, tile.Caption)));
+        Assert.Equal(alike.OrderBy(tile => tile.Likeness), alike);
+        Assert.StartsWith("Is this Maa?", verify.AskText);
+        Assert.Equal("Looks like Maa: 0 of 2 answered, 0 named, 2 to go.", verify.ProgressText);
+        window.KeyPressQwerty(PhysicalKey.Y, RawInputModifiers.None);
+        await UntilAsync(() => alike[0].Person is not null && ReferenceEquals(verify.Current, alike[1]), "yes, they");
+        window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.None);
+        await UntilAsync(() => alike[1].NotPersons.Count == 1 && verify.ProgressComplete, "not they, and the list is done");
+        Assert.Equal("Looks like Maa: 2 of 2 answered, 1 named.   ✔ Done.", verify.ProgressText);
+        Assert.StartsWith("Every face in this list has its answer.", verify.AskNote);
+        await UntilAsync(() => verify.CurrentPicture!.IsCompleted && alike.All(tile => tile.Crop.IsCompleted), "the pictures");
+        Screenshot(window, "verify-looks-like");
+        // Esc: the question is over and the usual list is back.
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await UntilAsync(() => !verify.IsAsking && !verify.IsLooking && verify.Rows.SelectMany(row => row.Tiles).Count() == 4, "the usual list again");
+        // Asked again, there is nobody left to offer: said in words.
+        verify.LikePerson = verify.People[1];
+        await UntilAsync(() => verify.AskNote?.StartsWith("No face without a name looks like Maa", StringComparison.Ordinal) == true, "nobody left");
+        Assert.Empty(verify.Rows);
+        window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        await UntilAsync(() => !verify.IsLooking && verify.Rows.Count > 0, "the usual list once more");
+
+        // ---- Ctrl+click on a box of the photo: that face, and the name box is open for it ----
+        var here = verify.Current!;
+        var other = verify.Rows.SelectMany(row => row.Tiles).First(tile => !ReferenceEquals(tile, here) && tile.Asset.Id != here.Asset.Id);
+        other.SelectCommand.Execute(null);
+        await UntilAsync(() => verify.CurrentPicture is { IsCompleted: true } && verify.CurrentBoxes.Count == 2, "the photo with its two boxes");
+        Dispatcher.UIThread.RunJobs();
+        var photo = window.GetVisualDescendants().OfType<BoxImage>().Single(image => !image.Fill);
+        await UntilAsync(() => photo.Source is not null && photo.Bounds.Width > 0, "the photo on the screen");
+        var second = verify.CurrentBoxes.Single(box => !box.Current);
+        var at = photo.TranslatePoint(new Point((second.X + second.Width / 2) * photo.Bounds.Width, (second.Y + second.Height / 2) * photo.Bounds.Height), window)!.Value;
+        window.MouseDown(at, MouseButton.Left, RawInputModifiers.Control);
+        window.MouseUp(at, MouseButton.Left, RawInputModifiers.Control);
+        Assert.NotSame(other, verify.Current);
+        Assert.Equal(other.Asset.Id, verify.Current!.Asset.Id);
+        Assert.IsType<TextBox>(window.FocusManager!.GetFocusedElement());
+        window.KeyTextInput("Bogi");
+        await UntilAsync(() => verify.NameText == "Bogi", "the typed name");
+        var clicked = verify.Current;
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        await UntilAsync(() => clicked.Person?.Person?.Name == "Bogi", "the name of the clicked face");
+        Assert.Equal("Bogi", clicked.Caption);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task Every_screen_lists_what_can_be_done_on_it_at_the_bottom()
     {
         await using var app = await MosaicApp.StartAsync(postgres);
