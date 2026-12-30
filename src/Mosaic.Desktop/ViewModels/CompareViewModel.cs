@@ -16,6 +16,16 @@ namespace Mosaic.Desktop.ViewModels;
 /// </summary>
 public sealed partial class CompareViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
 {
+    public override IReadOnlyList<Tip> Tips { get; } =
+    [
+        new("J", "judge the differences in Verify (from a large picture: starting at that photo)"),
+        new("Click a picture", "open it large"),
+        new("→ / Space", "next picture"),
+        new("← / Backspace", "previous picture"),
+        new("Esc", "close the large picture"),
+        new("⇄", "swap first and second"),
+    ];
+
     private List<AssetTileViewModel> _all = [];
     private List<AssetTileViewModel> _shown = [];
     private Dictionary<long, ComparedAssetDto> _byAsset = [];

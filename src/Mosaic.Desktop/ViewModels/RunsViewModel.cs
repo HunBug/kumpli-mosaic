@@ -43,6 +43,12 @@ public sealed partial class ToolChoice(ToolInfo tool) : ObservableObject
 /// <summary>The Runs place: start a tool on a sample, watch it, stop, resume, retry, delete. Also who the runners are.</summary>
 public sealed partial class RunsViewModel(MosaicClient client) : ViewModelBase, IPlace
 {
+    public override IReadOnlyList<Tip> Tips { get; } =
+    [
+        new("Tick tools", "one run is started per ticked tool, on the same sample"),
+        new("Click a run", "its failures and buttons (stop, resume, retry, delete)"),
+    ];
+
     private CancellationTokenSource? _watching;
 
     public ObservableCollection<RunRow> Runs { get; } = [];

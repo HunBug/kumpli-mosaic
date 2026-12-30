@@ -12,6 +12,14 @@ namespace Mosaic.Desktop.ViewModels;
 /// <summary>The Results place: the pictures of a run's sample with what the run found drawn on them, also while it runs.</summary>
 public sealed partial class ResultsViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
 {
+    public override IReadOnlyList<Tip> Tips { get; } =
+    [
+        new("Click a picture", "open it large"),
+        new("→ / Space", "next picture"),
+        new("← / Backspace", "previous picture"),
+        new("Esc", "close the large picture"),
+    ];
+
     private const int PageSize = 1000;
 
     private List<AssetTileViewModel> _all = [];

@@ -138,3 +138,10 @@ Assume the worst about a runner: it restarts, loses the network, runs out of GPU
 - [ ] No rule in `AGENTS.md` (red lines) is broken.
 - [ ] New borrowed parts are in `borrowed.md`; new decisions in `decisions.md`; surprises in `discoveries.md`.
 - [ ] `status.md` says what was done, what is next, and what is not finished.
+
+## Tips on every screen
+
+Boo, 2026-12-30: "tips should appear on the screen, so I can learn these and don't have to ask again."
+Every screen lists at the bottom of the window what can be done on it: each key and each mouse move that is not a
+plain button. They come from the screen's view model (`Tips` in `ViewModelBase`). A new key without its tip is not
+done; a test checks that every screen has tips and that they are shown.

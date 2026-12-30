@@ -78,6 +78,25 @@ public sealed record FaceRow(IReadOnlyList<FaceTileViewModel> Tiles);
 /// </summary>
 public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase, IPlace
 {
+    public override IReadOnlyList<Tip> Tips { get; } =
+    [
+        new("Y / Enter", "a face"),
+        new("N / Del", "not a face"),
+        new("I", "ignore: counts for nothing, not asked again"),
+        new("Shift+N", "the rest of this photo: none is a face"),
+        new("Shift+I", "the rest of this photo: ignore"),
+        new("Space / →", "skip to the next"),
+        new("← / Backspace", "back"),
+        new("↑ ↓", "a row up or down"),
+        new("U / Z", "undo the last answer"),
+        new("P / F2", "type a name; Enter takes the first name shown; Ctrl+Enter always a new person; Esc leaves"),
+        new("Click a box on the photo", "judge that one"),
+        new("Drag on the photo", "draw a face: over a guess it corrects the box, elsewhere it is a missed face"),
+        new("O", "other boxes on / off"),
+        new("F5", "load again"),
+        new("J in Compare", "brings the differences of two runs here"),
+    ];
+
     public const double TileSize = 116;
 
     /// <summary>What one answer did to one face: the facts it added.</summary>

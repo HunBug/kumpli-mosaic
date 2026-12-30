@@ -120,8 +120,6 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Opacity="0.7" FontSize="11" TextWrapping="Wrap"
-                           Text="On the photo: click a box to judge that one. Drag a box where a face is: over a guess it corrects the tool's box, elsewhere it is a face the tools missed.   Name: Enter takes the first name shown, Ctrl+Enter always makes a new person, Esc leaves the name.   Arrows move." />
             </StackPanel>
             <controls:BoxImage Source="{Binding CurrentPicture^}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
                                PickedCommand="{Binding PickedCommand}"

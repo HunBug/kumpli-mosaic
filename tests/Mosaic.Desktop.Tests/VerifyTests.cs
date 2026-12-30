@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Mosaic.Contracts;
 using Mosaic.Desktop.Controls;
 using Mosaic.Desktop.Services;
@@ -256,6 +257,31 @@ public class VerifyTests(PostgresFixture postgres)
         Assert.Equal([tiles[0], tiles[1], tiles[2]], verify.Rows.SelectMany(row => row.Tiles));
         verify.ShowIndex = 0;
         Assert.Equal([tiles[2], tiles[3], tiles[4], tiles[5]], verify.Rows.SelectMany(row => row.Tiles));   // the current one stays in sight
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Every_screen_lists_what_can_be_done_on_it_at_the_bottom()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
+        var window = new MainWindow { DataContext = main };
+        window.Show();
+        await UntilAsync(() => main.IsConnected, "the connection");
+        foreach (var place in main.Places)
+        {
+            main.OpenCommand.Execute(place);
+            Assert.NotEmpty(main.Current.Tips);
+            Dispatcher.UIThread.RunJobs();
+            // They are really on the screen, not only in the view model.
+            var shown = window.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).ToHashSet();
+            Assert.All(main.Current.Tips, tip => Assert.Contains(tip.Keys, shown));
+        }
+        // Every key the Verify place answers to is among its tips.
+        var keys = string.Join(" ", main.Verify.Tips.Select(tip => tip.Keys));
+        Assert.All(new[] { "Y", "N", "I", "Shift+N", "Shift+I", "Space", "U", "P", "O", "F5", "Drag", "Click" }, key => Assert.Contains(key, keys));
+        Screenshot(window, "tips");
         window.Close();
     }
 

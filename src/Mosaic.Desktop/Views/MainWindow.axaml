@@ -14,6 +14,24 @@
                 <TextBlock Text="{Binding ServerStatus}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
+        <!-- The tips of the screen that is open: every key and mouse move it knows. -->
+        <Border DockPanel.Dock="Bottom" Padding="10,5,10,2" Background="#30000000" IsVisible="{Binding Current.Tips.Count}">
+            <ItemsControl ItemsSource="{Binding Current.Tips}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:Tip">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,16,3">
+                            <Border Background="#38FFFFFF" CornerRadius="3" Padding="5,0" Margin="0,0,5,0">
+                                <TextBlock Text="{Binding Keys}" FontSize="11" FontWeight="SemiBold" />
+                            </Border>
+                            <TextBlock Text="{Binding What}" FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
         <Border DockPanel.Dock="Left" Width="150" Padding="8" Background="#18000000">
             <StackPanel Spacing="4">
                 <TextBlock Text="Mosaic" FontSize="20" FontWeight="SemiBold" Margin="4,4,4,12" />

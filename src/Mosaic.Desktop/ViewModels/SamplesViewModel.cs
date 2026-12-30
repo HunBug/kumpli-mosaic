@@ -11,6 +11,14 @@ namespace Mosaic.Desktop.ViewModels;
 /// <summary>The Samples place: scan a folder, make a sample of it, look at a sample as a grid.</summary>
 public sealed partial class SamplesViewModel(MosaicClient client, PictureCache pictures) : ViewModelBase
 {
+    public override IReadOnlyList<Tip> Tips { get; } =
+    [
+        new("Click a picture", "open it large"),
+        new("→ / Space", "next picture"),
+        new("← / Backspace", "previous picture"),
+        new("Esc", "close the large picture"),
+    ];
+
     public const double TileSize = 168;
     private const int PageSize = 1000;
 
