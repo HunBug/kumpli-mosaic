@@ -26,7 +26,8 @@ libvips can), `exiftool` (MetadataExtractor reads what we need in-process; exift
 | Part | Version | Used for | Where | Licence (code / model) | Source of the model file |
 |---|---|---|---|---|---|
 | InsightFace | 0.7.3 | Face detection and embeddings | `tools/insightface` | MIT / **model files: non-commercial research use only** | pack `buffalo_l` (detector `det_10g.onnx` = SCRFD-10G, recogniser `w600k_r50.onnx` = ArcFace R50 on WebFace600K), fetched by `uv run setup.py` from the InsightFace GitHub release v0.7 |
-| onnxruntime | locked in `uv.lock` | Runs the models, CPU on the laptop | `tools/insightface` | MIT | - |
+| onnxruntime / onnxruntime-gpu | locked in `uv.lock` | Runs the models: the CPU build on the laptop, the GPU build on neolinux | `tools/insightface` | MIT | - |
+| NVIDIA CUDA and cuDNN runtime (`nvidia-*` Python packages) | locked in `uv.lock` | Needed by onnxruntime-gpu, only on a machine with a GPU | `tools/insightface` | NVIDIA's own licence: free to use, not open source | - |
 | opencv-python-headless, numpy | locked in `uv.lock` | Reading pictures | `tools/insightface` | Apache-2.0 / BSD-3 | - |
 | YuNet face detector | 2023mar | Face detection, the second family | `tools/yunet` | MIT / MIT | OpenCV model zoo (github.com/opencv/opencv_zoo), `face_detection_yunet_2023mar.onnx`, fetched and hash-checked by `uv run setup.py` into `tools/yunet/models/` |
 | SFace face recogniser | 2021dec | Embeddings (128 numbers) for YuNet's faces | `tools/yunet` | Apache-2.0 / Apache-2.0 | OpenCV model zoo, `face_recognition_sface_2021dec.onnx`, same step |

@@ -5,10 +5,18 @@ description = "Mosaic tool: faces with InsightFace (SCRFD detector, ArcFace reco
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "insightface==0.7.3",
-    "onnxruntime>=1.20",
     "numpy<3",
     "opencv-python-headless>=4.10",
 ]
 
+# onnxruntime comes in two builds that cannot live together. One of them is installed per machine:
+#   uv sync --frozen --extra cpu      a machine without an NVIDIA GPU
+#   uv sync --frozen --extra gpu      with one; brings its own CUDA and cuDNN libraries (about 2.5 GB)
+# scripts/tools-setup picks the right one by itself.
+[project.optional-dependencies]
+cpu = ["onnxruntime>=1.21"]
+gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.21"]
+
 [tool.uv]
 package = false
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]

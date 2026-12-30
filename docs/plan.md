@@ -94,9 +94,12 @@ Done ahead of 2.2 and 2.3 on 2026-12-29, because it needs no real model and is t
 
 ### [ ] 3.2 The Verify place
 
-**Built 2026-12-30, waiting for Boo to try it on the 2004 run before it is ticked.** Measured on that run (1,186
-faces in 696 photos): the list loads in 0.1 to 0.5 seconds, a crop takes 50 ms the first time. Not built:
-going through one large face at a time without the grid (the photo beside the grid shows the surroundings instead).
+**Built 2026-12-30. Boo tried it the same day and it was reworked from what he found** (the box in question was
+hard to find, crowds, heads from behind, bad boxes, no way to judge a difference). **Waiting for his second try
+before it is ticked.** Now also: ignore, "the rest of this photo", To do / Judged / All, small faces left out, a
+click on a box, a drawn box that corrects a guess, and the differences of two runs as the list. The rules for
+judging are in `docs/judging.md`. Measured on the 2004 run (1,186 faces in 696 photos): the list loads in 0.1 to
+0.5 seconds, a crop takes 50 ms the first time. Not built: going through one large face at a time without the grid.
 
 - **Goal:** a large verified set after one evening.
 - **Done when:** Boo can go through the faces of a run one by one or as a grid of crops, the least certain first,
@@ -137,7 +140,9 @@ YuNet took 0.4 seconds a picture on the laptop CPU, InsightFace 3.
 **Partly done (2026-12-30), ahead of order:** two runs are compared box by box without facts (`/runs/{a}/compare/{b}`),
 the place shows the pictures they differ in (most disagreement first), each side's boxes in its own colour, the
 overlap of the boxes both found, and time per photo. Several tools can be started at once in Runs. The scores of both runs are
-shown once facts exist. Left: GPU memory, judging a difference right there (now: go to Verify), differences in names.
+shown once facts exist. A difference is judged from there (J opens Verify on exactly the differences, decision 44);
+judged boxes are drawn solid and "Open differences" is the default filter. Left: GPU memory in the table,
+differences in names.
 
 - **Goal:** Boo chooses between two tools because of what he sees.
 - **Done when:** two runs on the same sample are shown side by side on the same photo; the score table of both is
@@ -184,6 +189,9 @@ shown once facts exist. Left: GPU memory, judging a difference right there (now:
 ### [ ] 7.1 Deploy
 
 - **Before starting:** ask Boo. This task changes lara and neolinux and goes through the `server` repo's habits.
+- **Already there (2026-12-30, decision 46):** neolinux works as a GPU runner for development, started and stopped by
+  `scripts/up` from the laptop over SSH. The server and the database are still on the laptop. What is left of this
+  task is the centre on lara and a runner that stays up by itself.
 - **Done when:** the server and Postgres run on lara with the archive mounted read-only and the database and facts
   files inside lara's backups; the worker and the tools run on neolinux with the GPU; the desktop app on the laptop
   talks to lara with a token; a run on the 2004 sample survives a restart of neolinux and of the server.

@@ -68,3 +68,6 @@ __pycache__/
 
 # Model files of tools are fetched by each tool's setup step
 /tools/*/models/
+
+# The machines scripts/up starts runners on: this laptop's own list
+/dev/runners.local

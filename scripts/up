@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Everything at once: builds what changed, brings the runners up to date, starts the database, the server,
+# the runners and the desktop app. Closing the app or Ctrl+C stops all of it again.
+#
+#   scripts/up              the lot
+#   scripts/up --local      also a worker on this machine (default: only when no other runner is reachable)
+#   scripts/up --no-remote  leave the other machines alone
+#   scripts/up --no-app     no desktop app: runs until Ctrl+C
+#
+# Other machines are listed in dev/runners.local (see dev/runners.example). A runner reaches the server
+# through its own SSH connection, so the server stays on 127.0.0.1 and nothing is opened on the network.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root="$PWD"
+port=5270
+logs="$root/data/logs"
+mkdir -p "$logs"
+
+local_worker=auto; remote=yes; app=yes
+for arg in "$@"; do
+  case "$arg" in
+    --local) local_worker=yes ;;
+    --no-remote) remote=no ;;
+    --no-app) app=no ;;
+    *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  esac
+done
+
+say() { printf '\033[1m== %s\033[0m\n' "$*"; }
+
+pids=()          # what this script started, each in its own process group
+started_db=no
+stopping=no
+
+# Starts a program in its own process group, so that it and everything it starts can be stopped together.
+start() {   # start <folder> <log file> <command...>
+  local dir="$1" log="$2"; shift 2
+  setsid env --chdir="$dir" "$@" >"$log" 2>&1 < /dev/null &
+  pids+=("$!")
+}
+
+down() {
+  [ "$stopping" = no ] || return 0
+  stopping=yes
+  trap '' INT TERM
+  echo
+  say "Stopping everything this script started"
+  local pid
+  for pid in "${pids[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || true; done
+  for _ in $(seq 1 50); do   # up to 5 seconds to finish politely
+    local alive=no
+    for pid in "${pids[@]}"; do kill -0 -- "-$pid" 2>/dev/null && alive=yes; done
+    [ "$alive" = yes ] || break
+    sleep 0.1
+  done
+  for pid in "${pids[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || true; done
+  if [ "$started_db" = yes ]; then docker compose -f dev/compose.yaml down >/dev/null 2>&1 || true; fi
+  say "All stopped. Logs: data/logs/"
+}
+trap down EXIT
+trap 'exit 130' INT TERM
+
+if curl -fsS -m 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+  echo "A server already answers on port $port. Stop it first (it may run old code)." >&2
+  trap - EXIT; exit 1
+fi
+
+say "Building"
+dotnet build Mosaic.slnx -v quiet -nologo | grep -E "error|Warn|Error" | sort -u || true
+[ "${PIPESTATUS[0]}" = 0 ] || { echo "The build failed." >&2; exit 1; }
+
+# ---- the other machines: bring them up to date ----
+runners=()   # "name host folder" of the ones that answer
+if [ "$remote" = yes ] && [ -f dev/runners.local ]; then
+  while read -r name host folder _; do
+    [ -n "${name:-}" ] && [ "${name#\#}" = "$name" ] || continue
+    if ssh -o BatchMode=yes -o ConnectTimeout=6 "$host" true 2>/dev/null; then
+      runners+=("$name $host $folder")
+    else
+      echo "Runner $name ($host) does not answer: left out this time."
+    fi
+  done < dev/runners.local
+fi
+
+if [ "${#runners[@]}" -gt 0 ]; then
+  say "Publishing the worker for the runners"
+  dotnet publish src/Mosaic.Worker -c Release -r linux-x64 --self-contained -o data/publish/worker -v quiet -nologo \
+    | grep -E "error|Error" | sort -u || true
+  [ "${PIPESTATUS[0]}" = 0 ] || { echo "Publishing the worker failed." >&2; exit 1; }
+  for runner in "${runners[@]}"; do
+    read -r name host folder <<<"$runner"
+    say "Updating runner $name"
+    ssh -o BatchMode=yes "$host" "mkdir -p '$folder/bin' '$folder/tools' '$folder/work'"
+    # Only what changed is sent. A tool's environment and model files stay on the runner.
+    rsync -az --delete data/publish/worker/ "$host:$folder/worker/"
+    rsync -az --delete --exclude .venv --exclude models --exclude __pycache__ tools/ "$host:$folder/tools/"
+    rsync -az scripts/tools-setup "$host:$folder/bin/tools-setup"
+    # A runner without uv gets this machine's (same kind of Linux).
+    ssh -o BatchMode=yes "$host" "PATH=\$HOME/.local/bin:\$PATH command -v uv >/dev/null" \
+      || rsync -az "$(command -v uv)" "$host:$folder/bin/uv"
+    ssh -o BatchMode=yes "$host" "'$folder/bin/tools-setup' '$folder/tools'"
+  done
+fi
+
+[ "$local_worker" = auto ] && { [ "${#runners[@]}" -eq 0 ] && local_worker=yes || local_worker=no; }
+if [ "$local_worker" = yes ]; then
+  say "Tools on this machine"
+  scripts/tools-setup tools
+fi
+
+# ---- start ----
+say "Database"
+if [ -z "$(docker compose -f dev/compose.yaml ps -q --status running 2>/dev/null)" ]; then started_db=yes; fi
+docker compose -f dev/compose.yaml up -d --wait >/dev/null
+
+say "Server"
+start src/Mosaic.Server "$logs/server.log" DOTNET_ENVIRONMENT=Development ASPNETCORE_ENVIRONMENT=Development \
+  dotnet bin/Debug/net11.0/Mosaic.Server.dll
+for _ in $(seq 1 60); do
+  curl -fsS -m 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1 && break
+  kill -0 "${pids[-1]}" 2>/dev/null || { echo "The server stopped. See data/logs/server.log:" >&2; tail -20 "$logs/server.log" >&2; exit 1; }
+  sleep 0.5
+done
+curl -fsS -m 2 "http://127.0.0.1:$port/health" >/dev/null || { echo "The server does not answer. See data/logs/server.log" >&2; exit 1; }
+echo "http://127.0.0.1:$port   log: data/logs/server.log"
+
+for runner in "${runners[@]}"; do
+  read -r name host folder <<<"$runner"
+  say "Runner $name"
+  # -R: the runner reaches our server as its own 127.0.0.1. -tt: when this connection ends, the worker ends.
+  start . "$logs/runner-$name.log" ssh -tt -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 \
+    -R "$port:127.0.0.1:$port" "$host" \
+    "cd '$folder' && PATH=\$PWD/bin:\$HOME/.local/bin:\$PATH Worker__Server=http://127.0.0.1:$port Worker__Name='$name' Worker__ToolsDir=tools Worker__WorkDir=work exec ./worker/Mosaic.Worker"
+  echo "log: data/logs/runner-$name.log"
+done
+
+if [ "$local_worker" = yes ]; then
+  say "Worker on this machine"
+  start src/Mosaic.Worker "$logs/worker.log" DOTNET_ENVIRONMENT=Development dotnet bin/Debug/net11.0/Mosaic.Worker.dll
+  echo "log: data/logs/worker.log"
+fi
+
+if [ "$app" = yes ]; then
+  say "Desktop app (close it, or press Ctrl+C here, to stop everything)"
+  ( cd src/Mosaic.Desktop && dotnet bin/Debug/net11.0/Mosaic.Desktop.dll ) || true
+else
+  say "Running. Ctrl+C stops everything."
+  while kill -0 "${pids[0]}" 2>/dev/null; do sleep 1; done
+  echo "The server stopped by itself. See data/logs/server.log" >&2
+fi

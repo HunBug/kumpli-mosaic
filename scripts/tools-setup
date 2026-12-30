@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Makes every tool in a tools folder ready on this machine: its Python environment and its model files.
+# Does nothing for a tool that is ready already. Runs on the laptop and, copied over, on a runner.
+#   scripts/tools-setup [tools-folder]
+set -euo pipefail
+tools="${1:-$(dirname "$0")/../tools}"
+export PATH="$(cd "$(dirname "$0")" && pwd):$HOME/.local/bin:$PATH"   # a runner gets its uv beside this script
+command -v uv >/dev/null || { echo "uv is not installed on $(hostname)." >&2; exit 1; }
+
+# A machine with an NVIDIA GPU gets the GPU build of a tool that has one.
+machine=cpu
+nvidia-smi -L >/dev/null 2>&1 && machine=gpu
+
+for dir in "$tools"/*/; do
+  [ -f "$dir/pyproject.toml" ] || continue
+  dir="${dir%/}"
+  name="$(basename "$dir")"
+  extra=()
+  variant=plain
+  if grep -q '^gpu = ' "$dir/pyproject.toml"; then
+    variant="$machine"
+    extra=(--extra "$machine")
+  fi
+
+  want="$variant $(sha256sum < "$dir/uv.lock")"
+  stamp="$dir/.venv/.mosaic-synced"
+  if [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+    echo "[$(hostname)] $name: installing its environment ($variant)"
+    (cd "$dir" && uv sync --frozen "${extra[@]}")
+    echo "$want" > "$stamp"
+  fi
+
+  if [ -f "$dir/setup.py" ]; then
+    want="$(sha256sum < "$dir/setup.py")"
+    stamp="$dir/models/.mosaic-setup"
+    if [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+      echo "[$(hostname)] $name: fetching its model files"
+      (cd "$dir" && uv run --frozen --no-sync setup.py)
+      mkdir -p "$dir/models"
+      echo "$want" > "$stamp"
+    fi
+  fi
+done

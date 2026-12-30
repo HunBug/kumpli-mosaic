@@ -1,0 +1,8 @@
+# Other machines that run tools, started by scripts/up. Copy this file to dev/runners.local (not in git).
+# One line per machine:   name   ssh-host   folder
+#   name       how the runner is called in the app
+#   ssh-host   as in ~/.ssh/config; the login must work without a question (key in the agent)
+#   folder     where Mosaic's worker and tools are kept on that machine, relative to the home folder
+#
+# Only our own machines at home (decision 19): never a company machine.
+neolinux   neolinux   mosaic

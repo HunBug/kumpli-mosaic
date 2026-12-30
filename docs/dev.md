@@ -6,12 +6,23 @@ Everything runs on one machine, on CPU. Needed: the latest .NET SDK, Docker, `li
 ## Daily commands
 
 ```
+scripts/up             everything: build, runners up to date, database, server, runners, desktop app.
+                       Closing the app or Ctrl+C stops it all again. Logs: data/logs/
 scripts/dev build      build everything; warnings are errors
 scripts/dev test       all tests; starts a throwaway Postgres in Docker by itself
 scripts/dev server     development database + server on http://127.0.0.1:5270
 scripts/dev worker     a worker against the local server
 scripts/dev desktop    the desktop app
 ```
+
+`scripts/up` options: `--local` also runs a worker on this machine (by default only when no other runner answers),
+`--no-remote` leaves the other machines alone, `--no-app` runs without the desktop app until Ctrl+C.
+
+Other machines that run tools are listed in `dev/runners.local` (not in git; see `dev/runners.example`):
+name, SSH host, folder. `scripts/up` copies the worker (published self-contained, so the runner needs no .NET) and
+the tools there, runs `scripts/tools-setup` on it, and starts the worker over an SSH connection that also carries
+the way back to the server. Nothing is installed outside that folder; `uv` is copied into it when the runner has none.
+`scripts/tools-setup` alone makes the tools on this machine ready.
 
 One test project: `dotnet test --project tests/Mosaic.Server.Tests`. Tests use the new .NET test runner
 (`global.json`), so it is `--project` and `--solution`, not a bare path.

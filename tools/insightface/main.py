@@ -25,9 +25,19 @@ def load(det_size):
 
     wanted = ["CUDAExecutionProvider", "CPUExecutionProvider"]
     providers = [p for p in wanted if p in onnxruntime.get_available_providers()]
+    if "CUDAExecutionProvider" in providers and hasattr(onnxruntime, "preload_dlls"):
+        # The GPU build finds the CUDA and cuDNN libraries that were installed beside it as Python packages.
+        try:
+            onnxruntime.preload_dlls()
+        except Exception as e:  # noqa: BLE001 - whatever goes wrong here, the CPU still works
+            log(f"the CUDA libraries could not be loaded: {e}")
     app = FaceAnalysis(name="buffalo_l", root=HERE, allowed_modules=["detection", "recognition"], providers=providers)
     app.prepare(ctx_id=0 if "CUDAExecutionProvider" in providers else -1, det_size=(det_size, det_size))
-    log(f"insightface ready on {providers[0]}, detector size {det_size}")
+    # onnxruntime falls back to the CPU without failing when the GPU cannot be used. Say what really runs.
+    used = app.models["detection"].session.get_providers()[0]
+    if "CUDAExecutionProvider" in providers and used != "CUDAExecutionProvider":
+        log("WARNING: a GPU build of onnxruntime is installed but the GPU could not be used; running on the CPU")
+    log(f"insightface ready on {used}, detector size {det_size}")
     return app
 
 

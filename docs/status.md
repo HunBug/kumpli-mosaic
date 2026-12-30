@@ -4,52 +4,51 @@ Updated at the end of every session. The first thing to read at the start of the
 
 ## Now
 
-Code exists and is tested (2026-12-30): **98 tests, all pass** (`scripts/dev test`).
+Code exists and is tested (2026-12-30): **102 tests, all pass** (`scripts/dev test`).
 
 | Task | State |
 |---|---|
 | 1.1 Skeleton, 1.2 Scan, 1.3 Thumbnails and grid | Done. Boo looked at the real 2004 sample: fine |
 | 2.1 Runs, queue, worker, stand-in tool | Done |
-| 2.2 InsightFace | Done on the CPU. Boo ran it on the 2004 sample (2026-12-30): "really good face detections". **Not yet on a GPU** |
+| 2.2 InsightFace | Done, on the CPU and **on the GPU of neolinux**: the 2004 sample in 114 seconds, 82 ms a photo (CPU: 784 ms), the same 1,186 faces box for box, 512 MB of GPU memory |
 | 2.3 Runs and Results places | Done |
 | 3.1 Persons and facts | Done (ahead of order) |
-| 3.2 Verify | Built, tested with the test paintings, timed on the real 2004 run. **Boo has not tried it yet** |
-| 4.1 Scoring | Done for boxes: `/runs/{id}/score`, shown in Compare. Right or wrong person waits for a tool that names faces |
-| 4.2 Second face tool | Done: YuNet + SFace (`tools/yunet`). **Not yet on our photos** |
-| 4.3 Compare | Mostly: where two runs differ, and each run's score from the facts. No judging from there yet (go to Verify) |
+| 3.2 Verify | Built; Boo tried it; **reworked from his feedback; waiting for his second try** |
+| 4.1 Scoring | Done for boxes, with "ignore". Right or wrong person waits for a tool that names faces |
+| 4.2 Second face tool | Done: YuNet + SFace. On 2004 (Boo's run 4): 1,449 faces, 346 that InsightFace does not have, many of them wrong |
+| 4.3 Compare | Done but for GPU memory in the table and differences in names. Judging goes through Verify (J) |
+| neolinux as a runner, `scripts/up` | Done for development (decision 46). Not task 7.1: the centre is still the laptop |
 
 ## Next
 
-1. **Boo: compare and verify.** Restart the server and the worker (they must run the new code), then:
-
-   ```
-   scripts/dev server
-   scripts/dev worker      # first time on a machine, per tool: cd tools/<name> && uv sync && uv run setup.py
-   scripts/dev desktop
-   ```
-
-   - In Runs tick `yunet` only (InsightFace has run on `2004` already: run 3, 1,186 faces), sample `2004`, Start.
-     A few minutes on the laptop. Then open Compare: it picks the two runs itself.
-   - In Verify pick the InsightFace run. Keys: Y a face, N not a face, Space skip, U undo, P then a name and
-     Enter. A face the tool missed: drag a box on the photo. The least certain come first (102 of the 1,186 have a
-     score below 0.6).
-   - Write here what you see: who misses what, what is slow or awkward with the keys.
-   - After some judging, Compare shows for each run: right, wrong, missed, precision, recall.
-2. **Step 5**: grouping faces by their embeddings (5.1), so a whole group is named at once; then promote and
-   "who is this?" (5.2); Immich as a baseline (5.3).
-3. Small things left from step 4: judging a difference right in Compare; GPU memory in the table.
+1. **Boo: the second try.** One command now: `scripts/up` (it builds, updates neolinux, starts all, and stops
+   all when the app is closed). Then:
+   - Compare, runs 3 and 4: press **J**. Verify opens on the 424 open differences, photo by photo. The 346
+     boxes only YuNet has are pink; where a photo is full of them, **Shift+N** rejects the rest of the photo.
+   - Read `docs/judging.md` once: Face, Not a face, Ignore, and what to do with heads from behind, double
+     boxes, bad boxes and crowds. Say where a rule feels wrong.
+   - Decisions 42 to 47 in `docs/decisions.md` are the AI's and wait for a yes or no. The one that matters
+     most is 42: the third answer "ignore".
+   - Write here what is still awkward.
+2. **Step 5**: grouping faces by their embeddings (5.1), so a whole group is named at once; then promote, default
+   tools per kind and "who is this?" (5.2); Immich as a baseline (5.3).
+3. A third face detector, if YuNet stays this noisy: SCRFD at another size, or a YOLO face model.
+4. Small things left from step 4: GPU memory in the Compare table.
 
 ## What exists
 
 - `Mosaic.Server`: `/health`, `/roots`, `/scans`, `/assets/{id}` (+ `/image?size=thumb|view|work`, `/original`,
-  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `compare/{other}`),
-  `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Three migrations.
+  `/crop`, `/facts`), `/samples`, `/runners`, `/tools`, `/runs` (+ `stop`, `resume`, `retry-failed`, `items`, `findings`, `review`, `score`, `compare/{other}`, `compare/{other}/review`),
+  `/work/lease`, `/work/result`, `/persons`, `/facts` (+ `withdraw`, `restore`). Five migrations.
 - `Mosaic.Worker`: says hello, takes items, runs a tool as a long-lived process, sends results per item.
 - `Mosaic.Desktop`: Samples (scan a folder, make a sample, grid, large view), Runs (start, watch, stop, resume,
   retry, delete; several tools at once; the runners), Results (the sample's pictures with the run's boxes, also
-  while it runs), Compare (two runs, the pictures they differ in, each side's boxes in its own colour), Verify
-  (the faces of a run as a grid of crops, least certain first; face, not a face, name, skip and undo with the keys;
-  a missed face is drawn on the photo).
+  while it runs), Compare (two runs, the pictures they differ in, each side's boxes in its own colour, judged
+  boxes solid, open differences first; J opens Verify on them), Verify (the faces of a run, or the differences of
+  two runs, as a grid of crops; face, not a face, ignore, name, skip and undo with the keys; an answer for the
+  rest of a photo; the box in question lit on the photo; a missed or badly boxed face is drawn on the photo).
+- `scripts/up`: everything at once and stopped again; `scripts/tools-setup`: a machine's tools made ready;
+  `dev/runners.local`: the other machines (now: neolinux).
 - `tools/insightface`: faces with box, score, five landmarks and a 512-number embedding.
 - `tools/yunet`: faces with box, score, five landmarks and a 128-number embedding. Another model family, CPU only.
 - `tools/standin`: invents boxes; can be told to fail, crash, hang or return a bad box. Used by the tests.
@@ -63,13 +62,19 @@ Code exists and is tested (2026-12-30): **98 tests, all pass** (`scripts/dev tes
   `~/mnt/lara-archive-reader/kumpli-history/archive/archive/`. The first sample is `fenykepek/kumplisagok/2004`.
 - Over that mount a first scan does about 5 to 6 files a second (3 minutes for 2004); a second scan of the
   same folder takes under a second.
-- neolinux: GPU with 6 GB, also used by Ollama. Not used before task 7.1.
+- neolinux: RTX 2060, 6 GB, also used by Ollama; driver 620, EndeavourOS. Reached as SSH host `NeoLinux` (user
+  `hunbug`). Mosaic keeps its worker, tools and `uv` in `~/mosaic` there (3.6 GB, most of it the CUDA libraries).
+  Nothing of Mosaic runs there unless `scripts/up` is running on the laptop.
 - The development database (Docker volume `mosaic-dev_pgdata`) holds the real 2004 scan. `scripts/dev db-wipe`
   throws it away.
 
 ## Broken or unfinished
 
 - Nothing is known to be broken.
+- A remote runner started by `scripts/up` gets every photo of a run over SSH from the laptop, which reads it from
+  lara over sshfs: fine for a sample, the wrong way round for the whole archive (task 7.1).
+- `scripts/up` was tried without the desktop app (`--no-app`). With the app it has not been run yet.
+- When the laptop also runs a worker (`--local`), it takes items too, on the CPU: slower ones mixed in.
 - Not built yet, though the architecture names them: an event stream (the app asks again instead), guest runners'
   cache rules, engines, pictures of videos, pre-making thumbnails after a scan, the GPU build of onnxruntime.
 - The failures list in Runs shows asset numbers, not file names.
@@ -93,3 +98,4 @@ Code exists and is tested (2026-12-30): **98 tests, all pass** (`scripts/dev tes
 | 2026-12-30 | Boo ran InsightFace on 2004: good. Task 4.2 (YuNet + SFace), several tools per Start, and the first part of 4.3 (Compare without facts). 93 tests |
 | 2026-12-30 | Task 3.2 built: the Verify place, `/runs/{id}/review`, face crops. 97 tests |
 | 2026-12-30 | Task 4.1 for boxes: `/runs/{id}/score`, the scores in Compare. 98 tests |
+| 2026-12-30 | Boo's first try of Verify and Compare. Reworked: ignore, rest of a photo, differences judged in Verify, the box in question lit. `scripts/up`; neolinux as a GPU runner (82 ms a photo). 102 tests |

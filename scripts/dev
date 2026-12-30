@@ -12,7 +12,9 @@ case "${1:-help}" in
   server)  "$0" db; cd src/Mosaic.Server; DOTNET_ENVIRONMENT=Development ASPNETCORE_ENVIRONMENT=Development dotnet run ;;
   worker)  cd src/Mosaic.Worker; DOTNET_ENVIRONMENT=Development dotnet run ;;
   desktop) cd src/Mosaic.Desktop; dotnet run ;;
+  tools)   scripts/tools-setup tools ;;
   *) cat <<'HELP'
+scripts/up            everything at once, stopped again with Ctrl+C (see docs/dev.md)
 scripts/dev build     build everything
 scripts/dev test      run all tests (needs Docker for the throwaway database)
 scripts/dev db        start the development database (Postgres + pgvector in Docker, port 54329)
@@ -20,6 +22,7 @@ scripts/dev db-stop   stop it          scripts/dev db-wipe   stop it and throw i
 scripts/dev server    start the database and the server (http://127.0.0.1:5270)
 scripts/dev worker    start a worker against the local server
 scripts/dev desktop   start the desktop app
+scripts/dev tools     make the tools on this machine ready (environments, model files)
 HELP
   ;;
 esac

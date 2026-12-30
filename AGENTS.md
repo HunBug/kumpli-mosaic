@@ -21,7 +21,7 @@ plain sentences.
 3. Tick the task in `docs/plan.md` only when its "done when" is really true and you have seen it yourself.
 4. New decision or changed decision: add a row to `docs/decisions.md`. Never delete or rewrite old rows.
 5. Something surprising about a library or tool: add it to `docs/discoveries.md`.
-6. Commit when Boo asked for it. Never push; this repository has no remote unless Boo adds one.
+6. Commit when Boo asked for it. Never push unless Boo asks: the repository has a remote (GitHub), and pushing is his step.
 
 ## Red lines (never, without asking Boo first)
 
@@ -35,7 +35,8 @@ plain sentences.
    deletes a fact row, and no tool, run or engine writes one. See "Facts are never lost" in `docs/architecture.md`.
 5. **Only home runners.** Do not set up or use a runner on a company (TD-Office) machine (decision 19).
 6. **Do not run anything on lara or neolinux** (deploy, Docker, services, GPU jobs) unless the task says so or Boo
-   asks. Development and tests run on the machine you are on.
+   asks. Development and tests run on the machine you are on. One thing is allowed since decision 46: `scripts/up`
+   keeps a worker and the tools in `~/mosaic` on neolinux and runs them there while the script runs.
 
 ## When to stop and ask Boo
 

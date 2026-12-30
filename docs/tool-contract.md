@@ -24,6 +24,10 @@ tools/<name>/
 | `startTimeoutSeconds` | How long it may take to get ready (loading a model). Default 120 |
 | `itemTimeoutSeconds` | How long one file may take. Default 120 |
 
+A Python tool has `pyproject.toml` and `uv.lock`, and `setup.py` when it has model files to fetch.
+`scripts/tools-setup` makes every tool ready on a machine and does nothing when it already is. A tool that can
+use a GPU has two extras, `cpu` and `gpu` (see `tools/insightface/pyproject.toml`); the script picks one.
+
 ## How the worker talks to it
 
 The worker starts the program once and keeps it running, so a model stays loaded between files. They exchange one
@@ -64,4 +68,4 @@ writes to standard error is its log. When its input ends, the tool exits.
 ## Not settled yet
 
 Files a tool makes (face crops), tools that read another tool's findings (grouping), batches of files per request,
-how a tool's model files get onto a runner (now: `uv run setup.py` by hand in the tool's folder).
+how a tool's model files get onto a runner (now: `scripts/tools-setup` runs each tool's `setup.py` once per machine).

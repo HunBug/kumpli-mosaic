@@ -74,7 +74,7 @@ started with the server's address and a token (decision 16).
   before it loads a model and waits when there is too little; a tool that dies or runs out of memory is restarted
   and the item retried a few times, then marked failed with the error; results are sent per item, so a crash loses
   at most the item in hand; and a run simply continues when a runner comes back.
-- **Installing a tool on a runner** is `git pull` and `uv sync` in the tool's folder; the worker reports the tool
+- **Installing a tool on a runner** is `scripts/tools-setup` (in development `scripts/up` copies the tools over and runs it); the worker reports the tool
   versions it has, and the server gives a run only to runners with the same tool version.
 
 ## Parts
