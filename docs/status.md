@@ -52,16 +52,34 @@ after 60 s, which grouping at this size would have hit).
 
 ## Night run of 2026-12-31
 
-Started 00:49 by `data/night-run-2026-12-31.py` (not in git; log in `data/logs/night-run.log`): scans 2005, 2006,
-2007 and 2008 of `kumplisagok` one after the other (9,208 photos), makes a sample of each and starts five runs on
-it: InsightFace (version `-1`, on neolinux's GPU, the same as the 2004 run), YuNet, nudenet, photostats, siglip.
-On 2004: nudenet, photostats, siglip. It uses the server of Boo's open app session and a second worker on the
-laptop (which has the new tools; neolinux's runner was started before they existed). Closing the app stops the
-server; the runs then wait and go on with the next `scripts/up`. **Write here what it gave.**
+Done: 00:49 to 02:54, no failed file in any scan or run. Driven by `data/night-run-2026-12-31.py` (not in git; logs
+`data/logs/night-run.log`, `night-up.log`, `night-wait.log`) on `scripts/up --no-app --local`, which was stopped
+when the last run ended. The first start used Boo's app session; closing the app at 00:51 stopped that server in the
+middle of the 2005 scan, and the second start went on from there (hence the failed scan 4 with 900 files).
 
-The app was closed at 00:51, which stopped that server in the middle of the 2005 scan. Started again at 00:52 as
-`scripts/up --no-app --local` (log `data/logs/night-up.log`): neolinux got the new tools, so InsightFace runs as
-version `-2` (with age and sex) and siglip on the GPU. The scan of 2005 went on where it was.
+| Sample | Photos | InsightFace `-2` faces | YuNet faces | Body parts (photos) | Runs |
+|---|---|---|---|---|---|
+| 2004 | 928 | (earlier run 6, version `-1`: no age, sex) | (run 4) | 567 (259) | 15–17 |
+| 2005 | 1,277 | 1,615 | 1,956 | 833 (387) | 18–22 |
+| 2006 | 1,274 | 1,532 | 1,951 | 728 (341) | 23–27 |
+| 2007 | 2,875 | 2,600 | 3,525 | 1,315 (660) | 28–32 |
+| 2008 | 3,803 | 2,395 | 3,247 | 1,944 (959) | 33–37 |
+
+Every photo of the five samples (10,157) also has a nudenet level, a photostats line and a siglip vector.
+Scans: 2005 2,110 files seen, 2006 1,682, 2007 3,076, 2008 3,955 (the samples hold the photos only).
+
+Time per photo, laptop CPU / neolinux: InsightFace 0.9–1.7 s / 0.5–1.2 s (the first run on a sample also pays for
+reading the original from lara and making the smaller copy, so this is not the model's speed); YuNet 0.12 / 0.2 s;
+nudenet 0.05 / 0.1 s; photostats 0.02 / 0.06 s; siglip 0.19 s on CPU / 0.06–0.1 s on neolinux's GPU. A whole year
+of 3,800 photos with all five tools: 34 minutes after a 27 minute scan. Database 129 MB, `data/` 3.8 GB, laptop
+disk 37 GB free.
+
+Not looked at, only counted:
+- nudenet levels over the 10,157 photos: none 8,159, mild 1,369, nude 481, explicit 148. Boo found many mistakes on
+  2004, so these are not to be trusted.
+- photostats calls 1,814 photos blurred (18%), 933 dark, 19 washed out. 18% blurred looks too many: the limit was
+  set on three test paintings and wants a look on real photos.
+- Nothing is grouped or named on 2005–2008 yet; InsightFace's age and sex are stored but shown nowhere.
 
 ## Next
 
