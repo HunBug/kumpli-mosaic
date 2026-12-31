@@ -169,6 +169,10 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
     public Task<LabelBoxesDto> LabelBoxesAsync(long sampleId, long assetId, CancellationToken ct = default) =>
         GetAsync<LabelBoxesDto>($"samples/{sampleId}/labels/{assetId}", ct);
 
+    /// <summary>How each tool's labelled boxes stand against what a person said, over the sample.</summary>
+    public Task<List<LabelBoxScoreDto>> LabelBoxScoresAsync(long sampleId, CancellationToken ct = default) =>
+        GetAsync<List<LabelBoxScoreDto>>($"samples/{sampleId}/labels/box-score", ct);
+
     public Task<List<PersonDto>> PersonsAsync(CancellationToken ct = default) => GetAsync<List<PersonDto>>("persons", ct);
 
     public async Task<PersonDto> CreatePersonAsync(string name, CancellationToken ct = default)

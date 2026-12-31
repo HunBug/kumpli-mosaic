@@ -55,3 +55,18 @@ public static class FactAnswer
     /// <summary>An undo: the fact it replaces no longer holds, and nothing is said instead.</summary>
     public const string Withdrawn = "withdrawn";
 }
+
+/// <summary>
+/// The things of a body a box can be said to show, in the words the body detectors use (tools/nudenet), so a
+/// box drawn by hand and a box a tool found can be held against each other.
+/// </summary>
+public static class BodyLabels
+{
+    public static readonly IReadOnlyList<string> All =
+    [
+        "female breast, exposed", "female breast, covered", "female genitalia, exposed", "female genitalia, covered",
+        "male genitalia, exposed", "buttocks, exposed", "buttocks, covered", "anus, exposed", "anus, covered",
+        "male breast, exposed", "belly, exposed", "belly, covered", "armpits, exposed", "armpits, covered",
+        "feet, exposed", "feet, covered",
+    ];
+}

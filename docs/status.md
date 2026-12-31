@@ -83,8 +83,10 @@ Not looked at, only counted:
 
 ## Next
 
-1. **Boo: run the labeller.** `scripts/up` (it installs the new tool on first start), Runs: tick `nudenet`, start it
-   on the 2004 sample; then Results, the **Label** picker. Guide: "Labels: what is seen of a body".
+1. **Boo: run the whole-photo tools and judge.** `scripts/up` (it installs five new tools on first start, about
+   1.1 GB of model files on each machine), Runs: tick `nsfw-freepik`, `nsfw-marqo`, `nsfw-adamcodd`,
+   `nsfw-falconsai`, `nudenet-640m`, start them on one sample; then **Labels**. Guide: "Find the photos that are
+   not plain, and give them a level" and "Say which boxes of a body detector are right".
 2. **6.4 Scale, what is left**: real vector length (512), grouping as a background job, then the app on pages.
 3. **6.3 A real second opinion for grouping**, measured on the names Boo gave on 2004.
 4. **5.3 Immich** as a baseline: a session of its own. Read Immich's API documentation first.
@@ -160,6 +162,7 @@ Not looked at, only counted:
 
 | Date | What |
 |---|---|
+| 2026-12-31 | Night run of 2005–2008 done (10,157 photos, five tools each, no failure). Looks like offers every person. Five more tools (four whole-photo classifiers, NudeNet 640m). Facts with a value (`level`, `body`), the Labels place with scores. 131 tests |
 | 2026-12-29 | Restart. Vision, architecture, decisions 1-24, guidelines and plan written |
 | 2026-12-29 | Tasks 1.1, 1.2, 2.1, 3.1 done; 1.3 built; scoring rule in Core. 81 tests |
 | 2026-12-29 | 1.3 ticked by Boo. Tasks 2.2 (InsightFace, embeddings, GPU check) and 2.3 (Runs and Results places) done. 85 tests |

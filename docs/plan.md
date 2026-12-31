@@ -213,11 +213,27 @@ corner of each tile, and a Label picker that keeps only the files with one label
   on is: (1) judging and fixing labels in the app, which gives both a score for any labeller and data to train
   on; (2) better models tried against that score; (3) fine-tuning a detector on the corrected boxes, if no ready
   model is good enough. Export of the corrected boxes in a common format (YOLO or COCO) belongs to (1).
-- **Open, in this order when wanted:**
-  - a second labeller of another family, to hold against the first (a classifier with classes like drawing /
-    neutral / sexy / porn, or a tagger that gives a rating and tags), as with the two face tools;
-  - facts for labels ("this label is right / wrong"), so a labeller can be scored like a face tool;
-  - labels in the views beyond Results (Samples, search by label).
+- **Built 2026-12-31 (second session), not tried by Boo.** Boo: NudeNet "misses big parts of the image, and (for
+  humans) very obvious FP, FN mistakes. The current version is almost useless"; a reliable whole-photo classifier
+  matters most, because the photos in question are few and hard to find; and judging tools come before any
+  training.
+  - Five tools: `nsfw-freepik` (four levels), `nsfw-marqo`, `nsfw-adamcodd`, `nsfw-falconsai` (plain or not),
+    `nudenet-640m` (NudeNet's bigger model). All ONNX, tried by hand only on the three test paintings (all "none").
+  - Facts can say a value. `level` (whole photo: none, mild, nude, explicit) and `body` (a box shows this label:
+    yes / no / ignore, also drawn by hand).
+  - The **Labels** place: a sample's photos sorted by what the tools say, a level by key, each tool's P / R / AP per
+    level; the detectors' boxes right / wrong / ignore / relabel, missed ones drawn, right / wrong / missed per tool.
+  - **Done when:** Boo has given levels to a few hundred photos of one sample (plain ones among them) and the
+    table says which whole-photo tool finds them best.
+- **Open, in this order:**
+  - a classifier of our own on the `siglip` vectors, trained on Boo's levels (few hundred are enough to start);
+  - export of the corrected boxes in a training format (YOLO), then fine-tuning NudeNet's 640m (its `.pt` file is
+    where the ONNX one came from) if no ready detector is good enough;
+  - NudeNet run per person (detect people, look at each crop), if the bigger model alone does not help;
+  - a local vision-language model as one more opinion (needs a look at what fits in 6 GB);
+  - the Labels place in pages (it loads a whole sample: fine for thousands, not for a hundred thousand), and over
+    several samples at once;
+  - labels and levels in the other views (Samples, search by label).
 
 ### [ ] 6.1b Data gathered ahead of its use
 

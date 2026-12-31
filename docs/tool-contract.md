@@ -58,6 +58,11 @@ writes to standard error is its log. When its input ends, the tool exits.
 - **A label goes into `data.label`**, in plain words ("female breast, exposed", "level: nude"). The app shows it on
   the box and offers it as a filter in Results. A tool may give one finding with no region for the photo as a whole;
   its label is shown in the corner of the tile.
+- **A level for the whole photo** is a finding of kind `nsfw` with no region: `data.level` is one of `none`,
+  `mild`, `nude`, `explicit`, or `nsfw` from a tool that only knows "plain or not"; `score` is how sure the tool is
+  that the photo is not plain. The Labels place lists and scores every tool that gives this.
+- **A labelled box of a body** is a finding of kind `body` with a box and `data.label` in the words of
+  `BodyLabels` (Core), so the boxes of different detectors and boxes drawn by hand can be held against each other.
 - A finding with no region may carry an embedding too: one vector for the whole file (`tools/siglip`).
 - A finding may carry `"embedding": {"model": "<name>", "vector": [numbers]}`. The model name matters: only
   vectors of the same model are ever compared. The server keeps them in pgvector, apart from the finding.

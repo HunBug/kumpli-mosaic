@@ -1,0 +1,177 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Mosaic.Desktop.ViewModels"
+             xmlns:c="using:Mosaic.Contracts"
+             xmlns:controls="using:Mosaic.Desktop.Controls"
+             x:Class="Mosaic.Desktop.Views.LabelsView"
+             x:DataType="vm:LabelsViewModel"
+             Focusable="True">
+    <Grid RowDefinitions="Auto,Auto,*" ColumnDefinitions="*,560">
+        <Border Grid.ColumnSpan="2" Background="#883A1010" Padding="10,6" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="OK" Command="{Binding DismissErrorCommand}" Padding="10,2" Focusable="False" />
+                <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="10,10,10,6" Spacing="6">
+            <WrapPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,14,4">
+                    <TextBlock Text="Sample" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Samples}" SelectedItem="{Binding SelectedSample}" Focusable="False" MinWidth="200">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="c:SampleDto"><TextBlock Text="{Binding Name}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <TextBlock Text="Show" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding ShowOptions}" SelectedIndex="{Binding ShowIndex}" Focusable="False" />
+                    <ComboBox ItemsSource="{Binding OrderOptions}" SelectedIndex="{Binding OrderIndex}" Focusable="False"
+                              ToolTip.Tip="Likeliest first: the photos the tools are surest are not plain. Tools disagree most: where one says plain and another does not." />
+                    <TextBlock Text="Sort by" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding Tools}" SelectedItem="{Binding SelectedTool}" Focusable="False" MinWidth="200"
+                              ToolTip.Tip="Whose score sorts the list and is shown on the photos. Every tool: the highest of them.">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:LabelToolChoice"><TextBlock Text="{Binding Title}" /></DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
+                </StackPanel>
+            </WrapPanel>
+            <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding Note}" Opacity="0.85" FontSize="12" TextWrapping="Wrap"
+                       IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <!-- Each tool against the levels given: of the photos it calls "this level or more", how many are (P);
+                 of those that are, how many it calls so (R); and how well its score sorts them to the front (AP). -->
+            <Grid ColumnDefinitions="150,70,220,220,220,60" IsVisible="{Binding HasLevelScores}" Opacity="0.7">
+                <TextBlock Text="Tool" FontSize="11" />
+                <TextBlock Grid.Column="1" Text="Judged" FontSize="11" />
+                <TextBlock Grid.Column="2" Text="Mild or more" FontSize="11" />
+                <TextBlock Grid.Column="3" Text="Nude or more" FontSize="11" />
+                <TextBlock Grid.Column="4" Text="Explicit" FontSize="11" />
+                <TextBlock Grid.Column="5" Text="Exact" FontSize="11" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding LevelScores}" IsVisible="{Binding HasLevelScores}"
+                          ToolTip.Tip="P: of the photos the tool calls this level or more, the share that are. R: of the photos that are, the share the tool calls so. AP: how well its score sorts them to the front (1 is best). Exact: the share where it said the very level. Only photos with a level count.">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LevelScoreRow">
+                        <Grid ColumnDefinitions="150,70,220,220,220,60">
+                            <TextBlock Text="{Binding Tool}" FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="1" Text="{Binding Judged}" FontSize="12" />
+                            <TextBlock Grid.Column="2" Text="{Binding Mild}" FontSize="12" />
+                            <TextBlock Grid.Column="3" Text="{Binding Nude}" FontSize="12" />
+                            <TextBlock Grid.Column="4" Text="{Binding Explicit}" FontSize="12" />
+                            <TextBlock Grid.Column="5" Text="{Binding Exact}" FontSize="12" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <ItemsControl ItemsSource="{Binding BoxScores}" IsVisible="{Binding HasBoxScores}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BoxScoreRow">
+                        <TextBlock Text="{Binding Text, StringFormat='Boxes of {0}'}" FontSize="12" ToolTip.Tip="{Binding ByLabel}" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <ScrollViewer x:Name="GridScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LabelRow">
+                        <ItemsControl ItemsSource="{Binding Tiles}" Height="168">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LabelTileViewModel">
+                                    <Button Command="{Binding SelectCommand}" Width="164" Height="164" Margin="2" Padding="0" Focusable="False"
+                                            ToolTip.Tip="{Binding Asset.FileName}" Background="#20FFFFFF" CornerRadius="3">
+                                        <Panel>
+                                            <controls:BoxImage Source="{Binding Thumb^}" Fill="True" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" />
+                                            <TextBlock Text="{Binding Problem}" TextWrapping="Wrap" FontSize="11" Margin="6"
+                                                       Foreground="#FFE0A0A0" VerticalAlignment="Center" TextAlignment="Center" />
+                                            <!-- Amber: a tool's guess. Green: the level a person gave. -->
+                                            <Border VerticalAlignment="Top" HorizontalAlignment="Right" Background="#D0FFC107" Padding="6,1" CornerRadius="0,3,0,3"
+                                                    IsVisible="{Binding IsGuess}">
+                                                <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="Black" FontWeight="SemiBold" />
+                                            </Border>
+                                            <Border VerticalAlignment="Top" HorizontalAlignment="Right" Background="#F04CD964" Padding="6,1" CornerRadius="0,3,0,3"
+                                                    IsVisible="{Binding IsJudged}">
+                                                <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="Black" FontWeight="Bold" />
+                                            </Border>
+                                            <Rectangle Stroke="#FF4CD964" StrokeThickness="3" IsVisible="{Binding IsJudged}" />
+                                            <Border BorderBrush="White" BorderThickness="3" CornerRadius="3" Margin="-3" IsVisible="{Binding IsCurrent}" />
+                                        </Panel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="2" Grid.Column="1" Margin="6,0,10,10" IsVisible="{Binding HasCurrent}">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                <CheckBox DockPanel.Dock="Right" Content="Boxes (B)" IsChecked="{Binding ShowBoxes}" Focusable="False" />
+                <TextBlock Text="{Binding CurrentTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </DockPanel>
+            <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                <ItemsControl ItemsSource="{Binding Said}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SaidLine">
+                            <Panel Margin="0,0,6,4">
+                                <Border Background="#28FFFFFF" CornerRadius="3" />
+                                <Border Background="#554CD964" CornerRadius="3" IsVisible="{Binding IsRight}" ToolTip.Tip="As you said." />
+                                <Border Background="#66E05050" CornerRadius="3" IsVisible="{Binding IsWrong}" ToolTip.Tip="Not what you said." />
+                                <StackPanel Orientation="Horizontal" Margin="6,2" Spacing="5">
+                                    <TextBlock Text="{Binding Tool}" FontSize="12" Opacity="0.75" />
+                                    <TextBlock Text="{Binding Level}" FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Score}" FontSize="12" />
+                                </StackPanel>
+                            </Panel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <WrapPanel>
+                    <TextBlock Text="This photo is:" VerticalAlignment="Center" Margin="0,0,8,4" />
+                    <Button Content="None (0)" Command="{Binding LevelCommand}" CommandParameter="none" Focusable="False" Margin="0,0,6,4"
+                            ToolTip.Tip="Nothing to speak of: dressed people, or no people." />
+                    <Button Content="Mild (1)" Command="{Binding LevelCommand}" CommandParameter="mild" Focusable="False" Margin="0,0,6,4"
+                            ToolTip.Tip="Swimwear, underwear, a bare chest or belly: more skin, nothing bare that is usually covered." />
+                    <Button Content="Nude (2)" Command="{Binding LevelCommand}" CommandParameter="nude" Focusable="False" Margin="0,0,6,4"
+                            ToolTip.Tip="A bare breast or bottom." />
+                    <Button Content="Explicit (3)" Command="{Binding LevelCommand}" CommandParameter="explicit" Focusable="False" Margin="0,0,6,4"
+                            ToolTip.Tip="Bare genitals, or sex." />
+                    <Button Content="Later (Space)" Command="{Binding StepCommand}" CommandParameter="next" Focusable="False" Margin="0,0,6,4" />
+                    <Button Content="Undo (U)" Command="{Binding UndoCommand}" Focusable="False" Margin="0,0,6,4" />
+                </WrapPanel>
+                <Border Background="#553F8CFF" BorderBrush="#FF3F8CFF" BorderThickness="1" CornerRadius="3" Padding="8,5" IsVisible="{Binding HasBox}">
+                    <TextBlock Text="{Binding BoxText}" TextWrapping="Wrap" />
+                </Border>
+                <WrapPanel>
+                    <Button Content="Box right (Y)" Command="{Binding BoxCommand}" CommandParameter="yes" Focusable="False" Margin="0,0,6,4" IsEnabled="{Binding HasBox}" />
+                    <Button Content="wrong (N)" Command="{Binding BoxCommand}" CommandParameter="no" Focusable="False" Margin="0,0,6,4" IsEnabled="{Binding HasBox}" />
+                    <Button Content="ignore (I)" Command="{Binding BoxCommand}" CommandParameter="ignore" Focusable="False" Margin="0,0,6,4" IsEnabled="{Binding HasBox}" />
+                    <Button Content="it shows this instead (R)" Command="{Binding RelabelCommand}" Focusable="False" Margin="0,0,6,4" IsEnabled="{Binding HasBox}" />
+                    <Button Content="Next box (Tab)" Command="{Binding NextBoxCommand}" CommandParameter="next" Focusable="False" Margin="0,0,6,4" />
+                </WrapPanel>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="A box shows" VerticalAlignment="Center" />
+                    <ComboBox ItemsSource="{Binding BoxLabels}" SelectedItem="{Binding DrawLabel}" Focusable="False" MinWidth="230"
+                              ToolTip.Tip="What a box you draw on the photo shows, and what R says a tool's box shows instead." />
+                    <TextBlock Text="(for drawn boxes and R)" VerticalAlignment="Center" Opacity="0.7" FontSize="11" />
+                </StackPanel>
+            </StackPanel>
+            <controls:BoxImage x:Name="Photo" Source="{Binding CurrentPicture^}" Lighten="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.Lighten}" CloseUp="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Look.CloseUp}" Boxes="{Binding CurrentBoxes}" DrawnCommand="{Binding DrawnCommand}"
+                               PickedCommand="{Binding PickedCommand}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Cursor="Cross" />
+        </DockPanel>
+    </Grid>
+</UserControl>

@@ -95,6 +95,16 @@ public class LabelTests(PostgresFixture postgres)
         await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "body", "yes", new RegionDto([0.5, 0.5, 0.2, 0.2]), Value: "female breast, covered", By: "boo"));
         boxes = (await client.GetFromJsonAsync<LabelBoxesDto>($"/samples/{sample.Id}/labels/{lisa}"))!;
         Assert.Equal([("no", "belly, exposed"), ("yes", "female breast, covered")], boxes.Facts.Select(f => (f.Answer, f.Value!)));
+
+        // The score of the run that gives boxes: its one box was rejected (wrong), and it found nothing where the
+        // person drew one (missed). The run without boxes is not listed.
+        var score = Assert.Single((await client.GetFromJsonAsync<List<LabelBoxScoreDto>>($"/samples/{sample.Id}/labels/box-score"))!);
+        Assert.Equal((levels.Id, 0, 1, 1, 0.0, 0.0), (score.RunId, score.Right, score.Wrong, score.Missed, score.Precision, score.Recall));
+        Assert.Equal([new LabelCountDto("belly, exposed", 0, 1, 0), new LabelCountDto("female breast, covered", 0, 0, 1)], score.ByLabel);
+        // Said right after all (a new fact replaces the "no"): now it is right.
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "body", "yes", FromFinding: box.FindingId, Value: box.Label, Replaces: boxes.Facts[0].Id, By: "boo"));
+        score = Assert.Single((await client.GetFromJsonAsync<List<LabelBoxScoreDto>>($"/samples/{sample.Id}/labels/box-score"))!);
+        Assert.Equal((1, 0, 1, 1.0, 0.5), (score.Right, score.Wrong, score.Missed, score.Precision, score.Recall));
     }
 
     [Fact]

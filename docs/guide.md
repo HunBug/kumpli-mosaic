@@ -137,7 +137,34 @@ A tool that says what is seen in a photo and how far it goes. Nothing is hidden 
 4. The **Label** picker keeps only the photos with one label or one level, with how many there are.
 
 - The levels are ours, set on top of the model's labels: explicit = genitalia or anus exposed; nude = female breast or buttocks exposed; mild = those covered, a bare belly, a bare male chest; none = the rest.
-- The model is small and makes mistakes; nothing of it is verified yet. Faces are left to the face tools.
+- The model is small and makes many mistakes. `nudenet-640m` is the same detector with its bigger model, to hold against it. Faces are left to the face tools.
+
+## Find the photos that are not plain, and give them a level
+
+Several tools say of a whole photo how far it goes; you say what is true; the tools get a score from that.
+
+1. **Runs**: tick the whole-photo tools and start them on the sample: `nsfw-freepik` (four levels), `nsfw-marqo`, `nsfw-adamcodd`, `nsfw-falconsai` (these three only say "plain or not": **none** or **nsfw**), and `nudenet` / `nudenet-640m` (a level from their boxes).
+2. **Labels**, pick the sample. The photos are sorted **Likeliest first**: the ones a tool is surest are not plain. The amber corner is the tools' guess with its score.
+3. Look at the large photo. Under it, each tool's answer. Press `0` none, `1` mild, `2` nude, `3` explicit. The photo gets a green frame and the next one without a level comes.
+4. `Space` skips a photo. `U` takes the last answer back. Another number on a judged photo corrects it.
+5. The table at the top fills in: for each tool and for "mild or more", "nude or more", "explicit": **P** (of the photos it calls so, the share that are), **R** (of the photos that are, the share it calls so), **AP** (how well its score sorts them to the front; 1 is best).
+
+- **Sort by** one tool to see what that tool alone would put first. **Tools disagree most** shows where one says plain and another does not: the quickest way to find each tool's mistakes.
+- Give plain photos their **none** too, a few dozen at least: without them no tool can be shown wrong.
+- The numbers only count photos with a level. The first ones you judge are the ones the tools put first, so early numbers flatter the tools; they get honest as plain photos from further down get a level.
+- What each level means for us: none = nothing to speak of; mild = swimwear, underwear, a bare chest or belly; nude = a bare breast or bottom; explicit = bare genitals, or sex.
+
+## Say which boxes of a body detector are right
+
+1. **Labels**, a photo with boxes (dashed amber, with the label and score). `Tab` lights the next box, or click it.
+2. `Y` the box is right, `N` wrong, `I` ignore (counts for nothing). The next box without an answer is lit.
+3. Right place, wrong label: choose what it is under **A box shows**, then `R`.
+4. Something the tools missed: choose what it is under **A box shows**, then drag a box on the photo.
+5. The line "Boxes of …" at the top counts right, wrong and missed for each detector; hover it for the numbers label by label.
+
+- `B` hides the boxes. With two detectors run, both their boxes are shown, each with its tool's name.
+- A box you confirmed for one detector is a miss for another that did not find it. So judging one tool's boxes scores them all.
+- These answers are also what a detector of our own can be trained on later.
 
 ## Check the names you gave
 

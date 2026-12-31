@@ -21,3 +21,11 @@ public sealed record LabelBoxDto(long FindingId, long RunId, RegionDto Region, d
 /// <summary>One photo, to judge its boxes: what the runs found and what a person has said of boxes in it.</summary>
 /// <param name="Facts">The current "body" facts of the photo: confirmed, rejected, ignored and drawn by hand.</param>
 public sealed record LabelBoxesDto(IReadOnlyList<LabelBoxDto> Boxes, IReadOnlyList<FactDto> Facts);
+
+/// <summary>The boxes of one label, or of all, held against what a person said. See <c>Scoring</c>.</summary>
+public sealed record LabelCountDto(string Label, int Right, int Wrong, int Missed);
+
+/// <summary>How the labelled boxes of one run stand against what a person said, over the whole sample.</summary>
+/// <param name="NotJudged">Boxes nobody has looked at yet: they count neither for nor against the run.</param>
+public sealed record LabelBoxScoreDto(long RunId, string Tool, int Right, int Wrong, int Missed, int NotJudged, int Ignored,
+    double? Precision, double? Recall, IReadOnlyList<LabelCountDto> ByLabel);

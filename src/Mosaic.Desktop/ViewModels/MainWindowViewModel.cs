@@ -20,9 +20,10 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         var sizes = new BoxFilter();   // one slider for both: what is hidden in Compare is hidden in Verify
         Compare = new CompareViewModel(client, pictures, sizes);
         Verify = new VerifyViewModel(client, pictures, sizes);
+        Labels = new LabelsViewModel(client, pictures);
         Places =
         [
-            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", Verify), new("Guide", Guide),
+            new("Samples", Samples), new("Runs", Runs), new("Results", Results), new("Compare", Compare), new("Verify", Verify), new("Labels", Labels), new("Guide", Guide),
         ];
         Current = Samples;
         // "Which of the two is right?" is answered in Verify, on exactly the differences Compare shows.
@@ -38,6 +39,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public ResultsViewModel Results { get; }
     public CompareViewModel Compare { get; }
     public VerifyViewModel Verify { get; }
+    public LabelsViewModel Labels { get; }
     public GuideViewModel Guide { get; } = new();
 
     /// <summary>The places of the lab. Only the ones that exist can be opened.</summary>
