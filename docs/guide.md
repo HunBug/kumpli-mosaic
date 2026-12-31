@@ -96,7 +96,7 @@ The quickest way through a group: say once whose group it is, then answer face b
 
 When a person has some named faces, the app can look for the rest.
 
-1. **Verify**, the **Looks like** picker: choose the person.
+1. **Verify**, the **Looks like** picker: choose the person. Every person is offered, also one named only on another year's photos: the named faces of all runs of the same face model are compared with.
 2. The list is now the faces **without a name** that look like that person's named faces, the likeliest first (the number under a face: 0 the same, larger is less alike). The question "Is this …?" is on.
 3. `Y` it is they, `N` not they, `F` not a face, `I` ignore, `Space` later. The first ones are nearly always right; stop when the wrong ones take over.
 4. `F5` looks again with what you have named since: more named faces find more.

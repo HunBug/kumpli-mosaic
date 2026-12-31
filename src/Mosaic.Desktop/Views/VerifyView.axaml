@@ -52,7 +52,7 @@
                     </ComboBox>
                     <CheckBox Content="Only differences" IsChecked="{Binding OnlyDifferences}" IsVisible="{Binding IsPair}" Focusable="False" />
                     <TextBlock Text="Looks like" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding People}" SelectedItem="{Binding LikePerson}" Focusable="False" MinWidth="130"
+                    <ComboBox ItemsSource="{Binding Likes}" SelectedItem="{Binding LikePerson}" Focusable="False" MinWidth="130"
                               ToolTip.Tip="The faces without a name that look like this person's named faces, the likeliest first. Then Y: it is they, N: not they.">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:PersonChoice"><TextBlock Text="{Binding LikeTitle}" /></DataTemplate>

@@ -527,6 +527,7 @@ public class VerifyTests(PostgresFixture postgres)
         var api = app.CreateClient();
         await RunAsync(api, alike: true);
         var client = new MosaicClient(app.CreateClient(), "the test server", "boo");
+        await client.CreatePersonAsync("Zed");                              // a person with no face in this run, as one named on another year
         var main = new MainWindowViewModel(client, new PictureCache(client, Fixtures.NewTempFolder("desktop-cache")));
         var window = new MainWindow { DataContext = main };
         window.Show();
@@ -551,9 +552,11 @@ public class VerifyTests(PostgresFixture postgres)
         window.KeyPressQwerty(PhysicalKey.F5, RawInputModifiers.None);
         await UntilAsync(() => verify.Rows.Count > 0 && !tiles.Contains(verify.Rows[0].Tiles[0]) && !verify.IsLoading, "the faces and the people");
         // How many faces wait for each name is counted in the background and shown in the picker.
-        await UntilAsync(() => verify.People[1].Open is not null, "the count of faces that look like her");
-        Assert.Equal(["(nobody)", "Maa  (2 to check)"], verify.People.Select(choice => choice.LikeTitle));
-        verify.LikePerson = verify.People[1];
+        await UntilAsync(() => verify.Likes.Count == 3 && verify.Likes[1].Open == 2, "the count of faces that look like her");
+        // "Looks like" offers every person, also one with no face in this run; "Named" only those with faces here.
+        Assert.Equal(["(nobody)", "Maa  (2 to check)", "Zed  (0 to check)"], verify.Likes.Select(choice => choice.LikeTitle));
+        Assert.Equal(["(everyone)", "Maa  (1)"], verify.People.Select(choice => choice.Title));
+        verify.LikePerson = verify.Likes[1];
         await UntilAsync(() => verify.IsAsking && verify.Rows.SelectMany(row => row.Tiles).Count() == 2, "the faces that look like her");
         var alike = verify.Rows.SelectMany(row => row.Tiles).ToList();
         Assert.Equal([(0, "≈ 0.00"), (0, "≈ 0.01")], alike.Select(tile => (tile.Group, tile.Caption)));
@@ -565,7 +568,7 @@ public class VerifyTests(PostgresFixture postgres)
         window.KeyPressQwerty(PhysicalKey.N, RawInputModifiers.None);
         await UntilAsync(() => alike[1].NotPersons.Count == 1 && verify.ProgressComplete, "not they, and the list is done");
         Assert.Equal("Looks like Maa: 2 of 2 answered, 1 named.   ✔ Done.", verify.ProgressText);
-        Assert.Equal("Maa  (0 to check)", verify.People[1].LikeTitle);      // the number follows the answers
+        Assert.Equal("Maa  (0 to check)", verify.Likes[1].LikeTitle);      // the number follows the answers
         Assert.StartsWith("Every face in this list has its answer.", verify.AskNote);
         await UntilAsync(() => verify.CurrentPicture!.IsCompleted && alike.All(tile => tile.Crop.IsCompleted), "the pictures");
         Screenshot(window, "verify-looks-like");
@@ -573,7 +576,7 @@ public class VerifyTests(PostgresFixture postgres)
         window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         await UntilAsync(() => !verify.IsAsking && !verify.IsLooking && verify.Rows.SelectMany(row => row.Tiles).Count() == 4, "the usual list again");
         // Asked again, there is nobody left to offer: said in words.
-        verify.LikePerson = verify.People[1];
+        verify.LikePerson = verify.Likes[1];
         await UntilAsync(() => verify.AskNote?.StartsWith("No face without a name looks like Maa", StringComparison.Ordinal) == true, "nobody left");
         Assert.Empty(verify.Rows);
         window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
@@ -702,10 +705,10 @@ public class VerifyTests(PostgresFixture postgres)
         });
         await TimedAsync("order: largest faces first", () => { verify.OrderIndex = 3; return Task.CompletedTask; });
         await TimedAsync("show: no name yet", () => { verify.ShowIndex = 3; return Task.CompletedTask; });
-        await TimedAsync("the counts of faces waiting, for every person", () => LongAsync(() => verify.People.Count > 1 && verify.People[1].Open is not null, "the counts"));
+        await TimedAsync("the counts of faces waiting, for every person", () => LongAsync(() => verify.Likes.Count > 1 && verify.Likes[1].Open is not null, "the counts"));
         await TimedAsync("looks like the first person: asked and listed", async () =>
         {
-            verify.LikePerson = verify.People[1];
+            verify.LikePerson = verify.Likes[1];
             await LongAsync(() => verify.IsAsking, "the look-alikes");
         });
         lines.Add($"           {verify.ProgressText}");

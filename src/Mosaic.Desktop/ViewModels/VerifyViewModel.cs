@@ -287,6 +287,12 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
     /// <summary>The persons with named faces in the list, to look through one person's faces. The first is "everyone".</summary>
     public ObservableCollection<PersonChoice> People { get; } = [];
 
+    /// <summary>
+    /// Every person there is, for "looks like": the named faces that are compared with may be in any run, so a
+    /// person named on another year's photos can be looked for here. The first is "nobody".
+    /// </summary>
+    public ObservableCollection<PersonChoice> Likes { get; } = [];
+
     /// <summary>Only the faces named this person are shown, whatever "Show" says: to check the names given.</summary>
     [ObservableProperty]
     public partial PersonChoice? SelectedPerson { get; set; }
@@ -325,7 +331,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         {
             var counts = (await client.OpenCountsAsync(run.Run.Id, Sizes.MinPercent / 100)).ToDictionary(count => count.Person.Id, count => count.Open);
             if (round != _countRound) return;   // loaded again meanwhile: that load asks anew
-            foreach (var choice in People.Where(choice => choice.Person is not null))
+            foreach (var choice in Likes.Where(choice => choice.Person is not null))
                 if (!(IsLooking && ReferenceEquals(choice, LikePerson))) choice.Open = counts.GetValueOrDefault(choice.Person!.Id);
         }
         catch (MosaicApiException)
@@ -381,7 +387,12 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
             People.Add(new PersonChoice(null, 0));
             foreach (var person in _persons.Where(p => faces.ContainsKey(p.Id))) People.Add(new PersonChoice(person, faces[person.Id]));
             SelectedPerson = People.FirstOrDefault(choice => choice.Person?.Id == chosen) ?? People[0];
-            LikePerson = People.FirstOrDefault(choice => choice.Person?.Id == like) ?? People[0];
+            var counted = Likes.Where(choice => choice.Person is not null).ToDictionary(choice => choice.Person!.Id, choice => choice.Open);
+            Likes.Clear();
+            Likes.Add(new PersonChoice(null, 0));
+            // The number of the last count stays until the new one is there, so the picker does not flicker.
+            foreach (var person in _persons) Likes.Add(new PersonChoice(person, faces.GetValueOrDefault(person.Id)) { Open = counted.GetValueOrDefault(person.Id) });
+            LikePerson = Likes.FirstOrDefault(choice => choice.Person?.Id == like) ?? Likes[0];
         }
         finally
         {
@@ -650,7 +661,7 @@ public sealed partial class VerifyViewModel(MosaicClient client, PictureCache pi
         var looking = _askedEverywhere;
         (Asked, AskNote, ChoosingAsked, _askedEverywhere) = (null, null, false, false);
         // The list of look-alikes is only there for the question: with it over, the usual list comes back.
-        if (looking && IsLooking) LikePerson = People.FirstOrDefault();
+        if (looking && IsLooking) LikePerson = Likes.FirstOrDefault();
     }
 
     /// <summary>Still needs an answer to "is this they?": of the group asked about, a face with no name and no "not they".</summary>
