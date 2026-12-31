@@ -1,0 +1,20 @@
+{
+  "name": "nsfw-adamcodd",
+  "version": "vit-base-384-1",
+  "reads": [
+    "photo"
+  ],
+  "finds": [
+    "nsfw"
+  ],
+  "gpuMemoryMb": 1500,
+  "command": [
+    "uv",
+    "run",
+    "--frozen",
+    "--no-sync",
+    "main.py"
+  ],
+  "startTimeoutSeconds": 180,
+  "itemTimeoutSeconds": 120
+}

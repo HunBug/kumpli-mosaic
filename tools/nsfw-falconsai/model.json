@@ -1,0 +1,24 @@
+{
+  "name": "nsfw-falconsai",
+  "about": "Falconsai/nsfw_image_detection (ViT base, 224 px, Apache-2.0), safe or not; ONNX export by onnx-community",
+  "url": "https://huggingface.co/onnx-community/nsfw_image_detection-ONNX/resolve/1ceb3c7fe1e9f3f2507e6df577437f23a9149fd5/onnx/model.onnx",
+  "sha256": "a4316a4fb750169ac4fcabaabee1fcbd982b0ee8c0cc63fe3e944954bb9a7d9c",
+  "megabytes": 343,
+  "file": "falconsai-nsfw-vit-base-224.onnx",
+  "size": 224,
+  "fit": "squash",
+  "mean": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "std": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "classes": [
+    "none",
+    "nsfw"
+  ]
+}

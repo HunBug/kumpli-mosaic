@@ -1,0 +1,26 @@
+{
+  "name": "nsfw-freepik",
+  "about": "Freepik/nsfw_image_detector (EVA02 base, 448 px, MIT), four levels; ONNX export by sitatech",
+  "url": "https://huggingface.co/sitatech/freepik_nsfw_detector_onnx/resolve/250a86051c7302bc6943ea35b9d778765ca13452/onnx/model.onnx",
+  "sha256": "8c2deab24cc63c4614ec631dbf63d77c70c01f6fb9e14c33ebd78e09c0da6a1a",
+  "megabytes": 346,
+  "file": "freepik-nsfw-eva02-448.onnx",
+  "size": 448,
+  "fit": "squash",
+  "mean": [
+    0.48145466,
+    0.4578275,
+    0.40821073
+  ],
+  "std": [
+    0.26862954,
+    0.26130258,
+    0.27577711
+  ],
+  "classes": [
+    "none",
+    "mild",
+    "nude",
+    "explicit"
+  ]
+}

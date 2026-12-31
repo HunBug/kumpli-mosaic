@@ -1,0 +1,10 @@
+{
+  "name": "nudenet-640m",
+  "version": "3.4-640m-1",
+  "reads": ["photo"],
+  "finds": ["body", "nsfw"],
+  "gpuMemoryMb": 0,
+  "command": ["uv", "run", "--frozen", "--no-sync", "main.py"],
+  "startTimeoutSeconds": 120,
+  "itemTimeoutSeconds": 180
+}

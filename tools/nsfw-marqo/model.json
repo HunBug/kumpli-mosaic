@@ -1,0 +1,24 @@
+{
+  "name": "nsfw-marqo",
+  "about": "Marqo/nsfw-image-detection-384 (ViT tiny, 384 px, Apache-2.0), safe or not; ONNX export by KanariKanaru",
+  "url": "https://huggingface.co/KanariKanaru/nsfw-image-detection-384-onnx/resolve/8edc47eedf74b30fd379673bc202fe3b754b1538/model.onnx",
+  "sha256": "e9350e576608afe4b57a089ffeb0ebafa1389cdcea4882dd61df28c45f1c24d2",
+  "megabytes": 22,
+  "file": "marqo-nsfw-vit-tiny-384.onnx",
+  "size": 384,
+  "fit": "crop",
+  "mean": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "std": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "classes": [
+    "nsfw",
+    "none"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "name": "nsfw-adamcodd",
+  "about": "AdamCodd/vit-base-nsfw-detector (ViT base, 384 px, Apache-2.0), safe or not; the author's own ONNX file",
+  "url": "https://huggingface.co/AdamCodd/vit-base-nsfw-detector/resolve/8587de998f441aac03fdd57a85d2e4cb808c7d64/onnx/model.onnx",
+  "sha256": "dce8f5af8509fee39c453b78a66076ead5c97321ddcee0ddfa16f67dc8286384",
+  "megabytes": 345,
+  "file": "adamcodd-nsfw-vit-base-384.onnx",
+  "size": 384,
+  "fit": "squash",
+  "mean": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "std": [
+    0.5,
+    0.5,
+    0.5
+  ],
+  "classes": [
+    "none",
+    "nsfw"
+  ]
+}

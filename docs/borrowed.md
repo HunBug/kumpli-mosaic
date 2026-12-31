@@ -38,6 +38,12 @@ libvips can), `exiftool` (MetadataExtractor reads what we need in-process; exift
 | onnxruntime / onnxruntime-gpu, opencv-python-headless, numpy | locked in `uv.lock` | Runs the model, on the GPU when there is one | `tools/siglip` | MIT / Apache-2.0 / BSD-3 | - |
 | opencv-python-headless, numpy | locked in `uv.lock` | Sharpness, brightness and a difference hash, no model | `tools/photostats` | Apache-2.0 / BSD-3 | - |
 | InsightFace `genderage` model (in `buffalo_l`) | 0.7.3 | A rough age and sex per face, since tool version `-2` | `tools/insightface` | as the pack: **non-commercial research use only** | same pack |
+| NudeNet detector, the bigger model | 3.4 (`640m.onnx`) | The same labels as `tools/nudenet`, looking at 640 pixels with a medium YOLO | `tools/nudenet-640m` | **AGPL-3.0** / AGPL-3.0 | Hugging Face `SimonJoz/nudenet`, revision `2b20805b` (GitHub hands the release file out only to logged-in users; this copy has the release's size and the same hash as a second copy by someone else), fetched and hash-checked by `uv run setup.py` |
+| Freepik NSFW image detector (EVA02 base, 448) | revision `250a8605` of `sitatech/freepik_nsfw_detector_onnx` | One level per photo, four levels (neutral, low, medium, high = our none, mild, nude, explicit) | `tools/nsfw-freepik` | - / MIT (model `Freepik/nsfw_image_detector`); the ONNX export is by a third person and states no licence of its own | Hugging Face, fetched and hash-checked by `uv run setup.py` |
+| Marqo NSFW image detection (ViT tiny, 384) | revision `8edc47ee` of `KanariKanaru/nsfw-image-detection-384-onnx` | Safe or not, per photo; very small and fast | `tools/nsfw-marqo` | - / Apache-2.0 | Hugging Face (an ONNX export of `Marqo/nsfw-image-detection-384`), same step |
+| AdamCodd ViT NSFW detector (ViT base, 384) | revision `8587de99` of `AdamCodd/vit-base-nsfw-detector` | Safe or not, per photo | `tools/nsfw-adamcodd` | - / Apache-2.0 | Hugging Face, the author's own `onnx/model.onnx`, same step |
+| Falconsai NSFW image detection (ViT base, 224) | revision `1ceb3c7f` of `onnx-community/nsfw_image_detection-ONNX` | Safe or not, per photo | `tools/nsfw-falconsai` | - / Apache-2.0 (model `Falconsai/nsfw_image_detection`); the export states no licence of its own | Hugging Face, same step |
+| onnxruntime / onnxruntime-gpu, opencv-python-headless, numpy | locked in `uv.lock` | Runs the five tools above (the four `nsfw-*` on the GPU when there is one) | `tools/nsfw-*`, `tools/nudenet-640m` | MIT / Apache-2.0 / BSD-3 | - |
 
 ## Licence limits
 
@@ -48,6 +54,7 @@ matter the day Mosaic, or anything made with it, is given to somebody else or us
 |---|---|---|
 | InsightFace model files (`buffalo_l`) | Non-commercial research use only | Not for any paid or company use. The code (MIT) is free; other weights would be needed |
 | NudeNet (code and model) | AGPL-3.0 | Giving Mosaic to others, or letting them use it over a network, would require giving them Mosaic's source under AGPL terms too. Kept apart as a separate program (a tool), which limits how far that reaches, but do not rely on that without checking |
+| ONNX exports made by third persons (`nsfw-freepik`, `nsfw-falconsai`) | The export repositories state no licence; the models they were made from are MIT and Apache-2.0 | Fine for our own use. Before giving Mosaic to anyone, make the export ourselves from the original model |
 | NVIDIA CUDA / cuDNN packages | NVIDIA's own licence | Free to use, may not be passed on freely |
 | libvips | LGPL-2.1 | Fine as a system library; changes to libvips itself would have to be shared |
 
