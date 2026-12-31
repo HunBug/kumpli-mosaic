@@ -19,6 +19,11 @@ public static class Endpoints
                    where p.asset_id = a.id order by p.missing_since nulls first, p.id limit 1), '') as Folder
         """;
 
+    internal const string SampleColumns = """
+        s.id as Id, s.name as Name, s.description as Description,
+        (select count(*)::int from sample_asset sa where sa.sample_id = s.id) as AssetCount, s.created_at as CreatedAt
+        """;
+
     internal const string BestDateJoin = """
         left join lateral (
             select value, source from asset_date
@@ -161,10 +166,6 @@ public static class Endpoints
 
     private static void MapSamples(WebApplication app)
     {
-        const string sampleColumns = """
-            s.id as Id, s.name as Name, s.description as Description,
-            (select count(*)::int from sample_asset sa where sa.sample_id = s.id) as AssetCount, s.created_at as CreatedAt
-            """;
 
         app.MapPost("/samples", async (CreateSampleRequest request, ArchiveRoots roots, NpgsqlDataSource db, CancellationToken ct) =>
         {
@@ -211,7 +212,7 @@ public static class Endpoints
             await tx.CommitAsync(ct);
 
             var sample = await conn.QuerySingleAsync<SampleDto>(new CommandDefinition(
-                $"select {sampleColumns} from sample s where s.id = @sampleId", new { sampleId }, cancellationToken: ct));
+                $"select {SampleColumns} from sample s where s.id = @sampleId", new { sampleId }, cancellationToken: ct));
             return Results.Created($"/samples/{sampleId}", sample);
         });
 
@@ -219,7 +220,7 @@ public static class Endpoints
         {
             await using var conn = await db.OpenConnectionAsync(ct);
             return await conn.QueryAsync<SampleDto>(new CommandDefinition(
-                $"select {sampleColumns} from sample s order by s.id desc", cancellationToken: ct));
+                $"select {SampleColumns} from sample s order by s.id desc", cancellationToken: ct));
         });
 
         app.MapGet("/samples/{id:long}/assets", async (long id, int? offset, int? limit, NpgsqlDataSource db, CancellationToken ct) =>

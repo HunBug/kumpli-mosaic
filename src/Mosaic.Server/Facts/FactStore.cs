@@ -27,24 +27,25 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
     /// <summary>One line of a facts file. Nothing in it depends on this database: assets by hash, the rest by uid.</summary>
     private sealed record Line(
         Guid Uid, string Sha256, RegionDto? Region, string Kind, string Answer, LinePerson? Person, Guid? Replaces,
-        JsonElement Source, string By, DateTime At);
+        JsonElement Source, string By, DateTime At, string? Value = null);
 
     private sealed record LinePerson(Guid Uid, string Name, string Kind);
 
     private sealed record FactRow(
         long Id, Guid Uid, long AssetId, string? Region, string Kind, string Answer, long? PersonId, Guid? PersonUid,
-        string? PersonName, string? PersonKind, long? Replaces, string Source, string CreatedBy, DateTime CreatedAt, bool IsCurrent)
+        string? PersonName, string? PersonKind, long? Replaces, string Source, string CreatedBy, DateTime CreatedAt, bool IsCurrent, string? Value)
     {
         public FactDto ToDto() => new(Id, Uid, AssetId, Region is null ? null : JsonSerializer.Deserialize<RegionDto>(Region, Json),
             Kind, Answer, PersonId is null ? null : new PersonDto(PersonId.Value, PersonUid!.Value, PersonName!, PersonKind!),
-            Replaces, JsonDocument.Parse(Source).RootElement, CreatedBy, CreatedAt, IsCurrent);
+            Replaces, JsonDocument.Parse(Source).RootElement, CreatedBy, CreatedAt, IsCurrent, Value);
     }
 
     private const string FactSelect = """
         select f.id as Id, f.uid as Uid, f.asset_id as AssetId, f.region::text as Region, f.kind as Kind, f.answer as Answer,
                f.person_id as PersonId, p.uid as PersonUid, p.name as PersonName, p.kind as PersonKind,
                f.replaces as Replaces, f.source::text as Source, f.created_by as CreatedBy, f.created_at as CreatedAt,
-               (f.answer <> 'withdrawn' and not exists (select 1 from fact n where n.replaces = f.id)) as IsCurrent
+               (f.answer <> 'withdrawn' and not exists (select 1 from fact n where n.replaces = f.id)) as IsCurrent,
+               f.value as Value
           from fact f left join person p on p.id = f.person_id
         """;
 
@@ -60,6 +61,7 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
         await using var tx = await conn.BeginTransactionAsync(ct);
 
         var region = request.Region;
+        var value = string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim();
         var source = "{}";
         if (request.FromFinding is { } findingId)
         {
@@ -83,6 +85,10 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
             if (FactKind.NeedsRegion(request.Kind) && !hasRegion) throw new FactRefusedException(400, "This kind of fact needs a region.");
             if (FactKind.NeedsPerson(request.Kind) != request.PersonId is not null)
                 throw new FactRefusedException(400, FactKind.NeedsPerson(request.Kind) ? "This kind of fact needs a person." : "This kind of fact takes no person.");
+            if (FactKind.NeedsValue(request.Kind) != (value is not null))
+                throw new FactRefusedException(400, FactKind.NeedsValue(request.Kind) ? "This kind of fact must say what (a value)." : "This kind of fact takes no value.");
+            if (request.Kind == FactKind.Level && (Levels.Rank(value) is null || request.Answer != FactAnswer.Yes))
+                throw new FactRefusedException(400, "A level is one of none, mild, nude, explicit, and the answer is yes.");
         }
 
         if (request.Replaces is { } replaced)
@@ -98,12 +104,12 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
         try
         {
             id = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
-                insert into fact (uid, asset_id, region, kind, answer, person_id, replaces, source, created_by)
-                values (gen_random_uuid(), @AssetId, @region::jsonb, @Kind, @Answer, @PersonId, @Replaces, @source::jsonb, @by)
+                insert into fact (uid, asset_id, region, kind, answer, person_id, replaces, source, created_by, value)
+                values (gen_random_uuid(), @AssetId, @region::jsonb, @Kind, @Answer, @PersonId, @Replaces, @source::jsonb, @by, @value)
                 returning id
                 """, new
                 {
-                    request.AssetId, request.Kind, request.Answer, request.PersonId, request.Replaces, source,
+                    request.AssetId, request.Kind, request.Answer, request.PersonId, request.Replaces, source, value,
                     region = hasRegion ? JsonSerializer.Serialize(region, Json) : null,
                     by = string.IsNullOrWhiteSpace(request.By) ? "unknown" : request.By.Trim(),
                 }, tx, cancellationToken: ct));
@@ -156,13 +162,14 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
             await using var conn = await db.OpenConnectionAsync(ct);
             var pending = (await conn.QueryAsync<(long Id, string Line, DateTime At)>(new CommandDefinition("""
                 select f.id,
-                       jsonb_build_object(
+                       (jsonb_build_object(
                            'uid', f.uid, 'sha256', a.sha256, 'region', f.region, 'kind', f.kind, 'answer', f.answer,
                            'person', case when p.id is null then null
                                           else jsonb_build_object('uid', p.uid, 'name', p.name, 'kind', p.kind) end,
                            'replaces', (select o.uid from fact o where o.id = f.replaces),
                            'source', f.source, 'by', f.created_by,
-                           'at', to_char(f.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))::text,
+                           'at', to_char(f.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
+                           || case when f.value is null then '{}'::jsonb else jsonb_build_object('value', f.value) end)::text,
                        f.created_at
                   from fact f join asset a on a.id = f.asset_id left join person p on p.id = f.person_id
                  where not exists (select 1 from fact_export e where e.fact_id = f.id)
@@ -256,12 +263,12 @@ public sealed class FactStore(NpgsqlDataSource db, IOptions<MosaicOptions> optio
                             ?? throw new FactRefusedException(422, $"{Path.GetFileName(path)}: fact {line.Uid} replaces a fact that is not in the files before it.");
 
                     var id = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
-                        insert into fact (uid, asset_id, region, kind, answer, person_id, replaces, source, created_by, created_at)
-                        values (@Uid, @assetId, @region::jsonb, @Kind, @Answer, @personId, @replaces, @source::jsonb, @By, @At)
+                        insert into fact (uid, asset_id, region, kind, answer, person_id, replaces, source, created_by, created_at, value)
+                        values (@Uid, @assetId, @region::jsonb, @Kind, @Answer, @personId, @replaces, @source::jsonb, @By, @At, @Value)
                         returning id
                         """, new
                         {
-                            line.Uid, assetId, line.Kind, line.Answer, personId, replaces, line.By,
+                            line.Uid, assetId, line.Kind, line.Answer, personId, replaces, line.By, line.Value,
                             At = DateTime.SpecifyKind(line.At, DateTimeKind.Utc),
                             region = line.Region is null ? null : JsonSerializer.Serialize(line.Region, Json),
                             source = line.Source.ValueKind == JsonValueKind.Object ? line.Source.GetRawText() : "{}",

@@ -1,0 +1,121 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Dapper;
+using Mosaic.Contracts;
+using Mosaic.TestKit;
+using Npgsql;
+
+namespace Mosaic.Server.Tests;
+
+public class LabelTests(PostgresFixture postgres)
+{
+    private static readonly RegionDto Here = new([0.3, 0.1, 0.2, 0.3]);
+
+    private static JsonElement Data(object value) => JsonSerializer.SerializeToElement(value);
+
+    private static async Task<Dictionary<string, long>> AssetsAsync(MosaicApp app)
+    {
+        await using var conn = new NpgsqlConnection(app.ConnectionString);
+        return (await conn.QueryAsync<(string Path, long Id)>("select rel_path, asset_id from asset_path")).ToDictionary(p => Path.GetFileNameWithoutExtension(p.Path), p => p.Id);
+    }
+
+    /// <summary>A run of a made-up tool that says a level of each photo, and with <paramref name="box"/> one labelled box in the first.</summary>
+    private static async Task<RunDto> RunAsync(HttpClient client, long sample, string tool, Func<long, (string Level, double Score)> says, long? box = null)
+    {
+        await client.PostAsJsonAsync("/runners/hello", new RunnerHelloRequest("r-" + tool, [new ToolInfo(tool, "1", ["photo"], ["nsfw"])]));
+        var run = await (await client.PostAsJsonAsync("/runs", new CreateRunRequest(tool, sample))).Content.ReadFromJsonAsync<RunDto>();
+        var items = await (await client.PostAsJsonAsync("/work/lease", new LeaseRequest("r-" + tool, 10))).Content.ReadFromJsonAsync<List<WorkItem>>();
+        foreach (var item in items!)
+        {
+            var (level, score) = says(item.AssetId);
+            List<FindingDto> findings = [new("nsfw", null, score, Data(new { label = "level: " + level, level }))];
+            if (item.AssetId == box) findings.Add(new("body", Here, 0.8, Data(new { label = "belly, exposed" })));
+            var stored = await client.PostAsJsonAsync("/work/result", new WorkResult("r-" + tool, item.RunId, item.AssetId, true, findings));
+            Assert.True(stored.IsSuccessStatusCode, await stored.Content.ReadAsStringAsync());
+        }
+        return run!;
+    }
+
+    [Fact]
+    public async Task A_photo_gets_a_level_from_a_person_and_the_sheet_shows_it_beside_what_the_tools_said()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        await app.ScanAsync("faces");
+        var client = app.CreateClient();
+        var assets = await AssetsAsync(app);
+        var (lisa, watch, pearl) = (assets["mona-lisa"], assets["night-watch"], assets["pearl-earring"]);
+        var sample = (await (await client.PostAsJsonAsync("/samples", new CreateSampleRequest("faces", "fixtures", "faces"))).Content.ReadFromJsonAsync<SampleDto>())!;
+
+        var old = await RunAsync(client, sample.Id, "levels", _ => ("none", 0));
+        var levels = await RunAsync(client, sample.Id, "levels", id => id == lisa ? ("nude", 0.9) : id == watch ? ("mild", 0.6) : ("none", 0.01), box: lisa);
+        var plain = await RunAsync(client, sample.Id, "plain", id => id == pearl ? ("none", 0.2) : ("nsfw", 0.8));
+
+        // A level is a fact with a value; a wrong value, a missing one, or a value on a face fact is refused.
+        var given = await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "level", "yes", Value: "nude", By: "boo"));
+        Assert.Equal(HttpStatusCode.Created, given.StatusCode);
+        var fact = (await given.Content.ReadFromJsonAsync<FactDto>())!;
+        Assert.Equal(("level", "nude", true), (fact.Kind, fact.Value, fact.IsCurrent));
+        foreach (var refused in new[]
+        {
+            new CreateFactRequest(watch, "level", "yes", Value: "naughty"), new CreateFactRequest(watch, "level", "yes"),
+            new CreateFactRequest(watch, "level", "no", Value: "nude"), new CreateFactRequest(watch, "face", "yes", Here, Value: "nude"),
+            new CreateFactRequest(watch, "body", "yes", Here),
+        })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/facts", refused)).StatusCode);
+        // Corrected: the new one replaces the old one. And a plain photo gets its level too.
+        var better = (await (await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "level", "yes", Value: "explicit", Replaces: fact.Id, By: "boo"))).Content.ReadFromJsonAsync<FactDto>())!;
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(pearl, "level", "yes", Value: "none", By: "boo"));
+
+        var sheet = (await client.GetFromJsonAsync<LabelSheetDto>($"/samples/{sample.Id}/labels"))!;
+        // Of each tool the newest run; the older run of "levels" is not asked.
+        Assert.Equal([("levels", levels.Id, true), ("plain", plain.Id, false)], sheet.Runs.Select(r => (r.Tool, r.RunId, r.Boxes)));
+        Assert.DoesNotContain(sheet.Runs, r => r.RunId == old.Id);
+        Assert.Equal(3, sheet.Items.Count);
+        var byAsset = sheet.Items.ToDictionary(item => item.Asset.Id);
+        Assert.Equal((better.Id, "explicit"), (byAsset[lisa].Level!.Id, byAsset[lisa].Level!.Value));
+        Assert.Null(byAsset[watch].Level);
+        Assert.Equal("none", byAsset[pearl].Level!.Value);
+        Assert.Equal([(levels.Id, "nude", 0.9), (plain.Id, "nsfw", 0.8)], byAsset[lisa].Says.Select(s => (s.RunId, s.Level, s.Score)));
+        Assert.Equal([(levels.Id, "none", 0.01), (plain.Id, "none", 0.2)], byAsset[pearl].Says.Select(s => (s.RunId, s.Level, s.Score)));
+
+        // The value is in the plain file, and only on the facts that have one.
+        var lines = Directory.GetFiles(app.FactsDir, "facts-*.jsonl").SelectMany(File.ReadAllLines).Select(line => JsonDocument.Parse(line).RootElement).ToList();
+        Assert.Equal(["nude", "explicit", "none"], lines.Select(line => line.GetProperty("value").GetString()));
+
+        // One photo's boxes: what the tools found, and what a person said of boxes in it (also one drawn by hand).
+        var none = (await client.GetFromJsonAsync<LabelBoxesDto>($"/samples/{sample.Id}/labels/{watch}"))!;
+        Assert.Empty(none.Boxes);
+        var boxes = (await client.GetFromJsonAsync<LabelBoxesDto>($"/samples/{sample.Id}/labels/{lisa}"))!;
+        var box = Assert.Single(boxes.Boxes);
+        Assert.Equal((levels.Id, "belly, exposed", 0.8), (box.RunId, box.Label, Math.Round(box.Score!.Value, 2)));
+        Assert.Empty(boxes.Facts);
+        var no = await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "body", "no", FromFinding: box.FindingId, Value: box.Label, By: "boo"));
+        Assert.Equal(HttpStatusCode.Created, no.StatusCode);
+        await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "body", "yes", new RegionDto([0.5, 0.5, 0.2, 0.2]), Value: "female breast, covered", By: "boo"));
+        boxes = (await client.GetFromJsonAsync<LabelBoxesDto>($"/samples/{sample.Id}/labels/{lisa}"))!;
+        Assert.Equal([("no", "belly, exposed"), ("yes", "female breast, covered")], boxes.Facts.Select(f => (f.Answer, f.Value!)));
+    }
+
+    [Fact]
+    public async Task Levels_come_back_from_the_plain_files_with_their_value()
+    {
+        string factsDir;
+        await using (var first = await MosaicApp.StartAsync(postgres))
+        {
+            factsDir = first.FactsDir;
+            await first.ScanAsync("faces");
+            var client = first.CreateClient();
+            var lisa = (await AssetsAsync(first))["mona-lisa"];
+            await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "level", "yes", Value: "mild", By: "boo"));
+            await client.PostAsJsonAsync("/facts", new CreateFactRequest(lisa, "face", "yes", Here, By: "boo"));
+        }
+        await using var second = await MosaicApp.StartAsync(postgres, settings: new Dictionary<string, string> { ["Mosaic:FactsDir"] = factsDir });
+        var again = second.CreateClient();
+        Assert.Equal(new FactRestoreDto(1, 2, 2, 0, 0, 1), await (await again.PostAsync("/facts/restore", null)).Content.ReadFromJsonAsync<FactRestoreDto>());
+        await second.ScanAsync("faces");
+        var asset = (await AssetsAsync(second))["mona-lisa"];
+        var facts = (await again.GetFromJsonAsync<List<FactDto>>($"/assets/{asset}/facts"))!;
+        Assert.Equal([("level", "mild"), ("face", null)], facts.Select(f => (f.Kind, f.Value)));
+    }
+}

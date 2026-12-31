@@ -69,6 +69,7 @@ else
 app.MapMosaic();
 app.MapRuns();
 app.MapFacts();
+app.MapLabels();
 app.Run();
 
 /// <summary>Visible to the tests.</summary>

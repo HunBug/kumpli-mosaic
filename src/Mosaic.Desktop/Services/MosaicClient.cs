@@ -162,6 +162,13 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
+    /// <summary>A sample's photos with the level a person gave each and what every tool said of it.</summary>
+    public Task<LabelSheetDto> LabelSheetAsync(long sampleId, CancellationToken ct = default) => GetAsync<LabelSheetDto>($"samples/{sampleId}/labels", ct);
+
+    /// <summary>The labelled boxes the tools found in one photo, and what a person said of boxes in it.</summary>
+    public Task<LabelBoxesDto> LabelBoxesAsync(long sampleId, long assetId, CancellationToken ct = default) =>
+        GetAsync<LabelBoxesDto>($"samples/{sampleId}/labels/{assetId}", ct);
+
     public Task<List<PersonDto>> PersonsAsync(CancellationToken ct = default) => GetAsync<List<PersonDto>>("persons", ct);
 
     public async Task<PersonDto> CreatePersonAsync(string name, CancellationToken ct = default)
