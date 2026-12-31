@@ -139,6 +139,13 @@ A tool that says what is seen in a photo and how far it goes. Nothing is hidden 
 - The levels are ours, set on top of the model's labels: explicit = genitalia or anus exposed; nude = female breast or buttocks exposed; mild = those covered, a bare belly, a bare male chest; none = the rest.
 - The model is small and makes many mistakes. `nudenet-640m` is the same detector with its bigger model, to hold against it. Faces are left to the face tools.
 
+## Find the animals in photos
+
+1. **Runs**: tick `animals`, pick the sample, **Start**.
+2. **Results**, that run: a box around each animal with its label (cat, dog, bird …). The **Label** picker keeps only one kind.
+
+- Naming pets on these boxes is not built yet. Until it is, better not to name pets on face boxes: the face tools know human faces only, and a pet named there pulls in every face.
+
 ## Find the photos that are not plain, and give them a level
 
 Several tools say of a whole photo how far it goes; you say what is true; the tools get a score from that.

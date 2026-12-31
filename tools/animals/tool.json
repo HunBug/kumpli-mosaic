@@ -1,0 +1,10 @@
+{
+  "name": "animals",
+  "version": "yolox-s-siglip2-1",
+  "reads": ["photo"],
+  "finds": ["animal"],
+  "gpuMemoryMb": 2000,
+  "command": ["uv", "run", "--frozen", "--no-sync", "main.py"],
+  "startTimeoutSeconds": 180,
+  "itemTimeoutSeconds": 120
+}

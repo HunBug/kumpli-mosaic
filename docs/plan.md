@@ -251,6 +251,23 @@ for later processing". Built for that, nothing in the app uses them yet beyond a
 - **Open:** text in photos (OCR, with a model that reads Hungarian letters), objects and scenes as labels, a
   caption per photo. And a use for each of the above.
 
+### [ ] 6.1c Pets
+
+Boo, 2026-12-31: the face tools show many pet faces, with bad boxes and wrong matches; "we should add these animal
+detections too". The face models know human faces only, so pets get their own path.
+
+- **Built 2026-12-31, not tried by Boo:** `tools/animals`: a general detector (YOLOX-S) keeps its animals (cat,
+  dog, bird, horse …) as boxes of kind `animal` with a label, and each box gets an embedding of its crop from the
+  SigLIP 2 model. Results shows the boxes and the Label picker. Checked by hand only that its boxes sit right on
+  the people of the test paintings; no animal has been through it.
+- **Open:**
+  - Verify, grouping, naming and "looks like" for the kind `animal` (they know only `face` today), so Hógolyó and
+    Pocok are named on animal boxes; persons of kind pet;
+  - whether SigLIP crops tell two cats apart well enough: measured on the names Boo gives;
+  - pets out of the face suggestions (a pet named on a face box pulls in every face);
+  - a detector for pet faces, if whole-body boxes are not enough.
+- **Done when:** Boo has named the pets of one year on animal boxes and "looks like" finds more of them.
+
 ### [ ] 6.2 Fix the tool contract
 
 - **Done when:** the contract is written down in `docs/tool-contract.md` from what the face tools, grouping, Immich

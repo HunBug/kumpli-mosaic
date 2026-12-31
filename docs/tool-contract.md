@@ -63,6 +63,8 @@ writes to standard error is its log. When its input ends, the tool exits.
   that the photo is not plain. The Labels place lists and scores every tool that gives this.
 - **A labelled box of a body** is a finding of kind `body` with a box and `data.label` in the words of
   `BodyLabels` (Core), so the boxes of different detectors and boxes drawn by hand can be held against each other.
+- **An animal** is a finding of kind `animal`: a box around the whole animal, `data.label` its kind ("cat"), and
+  an embedding of the crop.
 - A finding with no region may carry an embedding too: one vector for the whole file (`tools/siglip`).
 - A finding may carry `"embedding": {"model": "<name>", "vector": [numbers]}`. The model name matters: only
   vectors of the same model are ever compared. The server keeps them in pgvector, apart from the finding.
