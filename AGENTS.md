@@ -51,6 +51,25 @@ compromises and leave the fixing to the user. So:
    asks. Development and tests run on the machine you are on. One thing is allowed since decision 46: `scripts/up`
    keeps a worker and the tools in `~/mosaic` on neolinux and runs them there while the script runs.
 
+## Working habits Boo has asked for
+
+- **Do a lot per turn.** Boo gives several wishes at once and wants them built, tested and committed, not asked
+  back one by one. Ask only what is really his to decide; give a recommendation with it; carry on with the rest.
+- **Commit each finished step** with a plain message, when the tests pass (`scripts/dev test`; its exit code
+  decides). **Push only when Boo says so, each time anew.**
+- **Every screen lists its keys and mouse moves at the bottom** (`Tips` of its view model). **The Guide tab
+  (`docs/guide.md`) is updated in the same commit** as a feature that changes what Boo does.
+- **Any model licence is fine** (private use), but its limits go into "Licence limits" in `docs/borrowed.md` in the
+  same change, and a model file is fetched from a fixed revision and checked against a hash.
+- **Real photos:** count them, time them, read their metadata; never open, describe or commit one. Screenshots Boo
+  pastes into the chat are his to show. Tests and hand checks use `tests/fixtures`.
+- **Boo's database is the development database** (his scans, runs and facts). Migrations run on it at server
+  start. Never wipe it, never delete his runs; runs an AI made for a check are named in `docs/status.md`.
+- **Stop only programs you started.** A running `scripts/up` may be Boo's own session.
+- **Say what was not tried.** Most new code is tested on made-up data first; say so until Boo has used it.
+- Boo writes fast and with typos, and is not a native English speaker: read for the meaning, answer in short plain
+  sentences, lead with what he needs.
+
 ## When to stop and ask Boo
 
 - The task cannot be done without breaking a rule in this file or a decision in `docs/decisions.md`.

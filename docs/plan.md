@@ -358,6 +358,10 @@ Boo, 2026-12-30: "we can think soon on the video support too". Not designed yet.
 ### [ ] 7.1 Deploy
 
 - **Before starting:** ask Boo. This task changes lara and neolinux and goes through the `server` repo's habits.
+- **Boo, 2027-01-01:** wants long runs to go on by themselves while we build ("an independent runner"). Put to him:
+  this task (the centre on lara, the worker on neolinux, both as services; the laptop keeps its own copy for new
+  code), or as a stopgap the same detached on the laptop. No answer yet. Also needed then: moving his facts, runs
+  and scans from the laptop's database, and the disk (the laptop cannot hold the copies of the whole archive).
 - **Already there (2026-12-30, decision 46):** neolinux works as a GPU runner for development, started and stopped by
   `scripts/up` from the laptop over SSH. The server and the database are still on the laptop. What is left of this
   task is the centre on lara and a runner that stays up by itself.
