@@ -72,6 +72,10 @@ public sealed record SaidLine(string Tool, string Level, string Score, bool? Agr
 /// <summary>One tool's whole-photo levels against the person's, as a line of the table.</summary>
 public sealed record LevelScoreRow(string Tool, string Judged, string Mild, string Nude, string Explicit, string Exact);
 
+/// <summary>How many levels there are for one of the model's questions, and whether that is enough to learn it.</summary>
+/// <param name="Bar">0 … 100: the smaller side of the question, against the hundred that make a good set.</param>
+public sealed record HaveRow(string Text, double Bar, bool Enough);
+
 /// <summary>One tool's labelled boxes against the person's, as a line; the labels one by one as a tooltip.</summary>
 public sealed record BoxScoreRow(string Text, string? ByLabel);
 
@@ -96,6 +100,8 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
         new("B", "the boxes off / on"),
         new("F5", "load again (new runs, new numbers)"),
         new("Sort by", "one tool's score, to see what that tool would put first"),
+        new("T", "train our own model on the levels given (of every sample); it then says its level of each photo here, as one more tool"),
+        new("Most useful first", "the order for training: what the model is least sure of or thinks likely, and not ten shots of one moment"),
         .. PictureLook.Tips,
     ];
 
@@ -122,7 +128,24 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
     [ObservableProperty]
     public partial int ShowIndex { get; set; }
 
-    public IReadOnlyList<string> OrderOptions { get; } = ["Likeliest first", "Tools disagree most", "As in the sample"];
+    public IReadOnlyList<string> OrderOptions { get; } = ["Likeliest first", "Tools disagree most", "As in the sample", "Most useful first"];
+
+    private const int UsefulOrder = 3;
+    private Dictionary<long, int> _useful = [];
+
+    /// <summary>How many levels there are against what the model needs, one line per question.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<HaveRow> Have { get; set; } = [];
+
+    /// <summary>What our own model said of itself when it was trained last. Null: not trained on this sample yet.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModelNote))]
+    public partial string? ModelNote { get; set; }
+
+    public bool HasModelNote => ModelNote is not null;
+
+    [ObservableProperty]
+    public partial bool IsTraining { get; set; }
 
     [ObservableProperty]
     public partial int OrderIndex { get; set; }
@@ -206,8 +229,52 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
 
     partial void OnOrderIndexChanged(int value)
     {
+        if (value == UsefulOrder) _ = UsefulAsync();
+        else
+        {
+            Sort();
+            Show();
+        }
+    }
+
+    /// <summary>Asks the server which photos are worth an answer most, and lists them in that order.</summary>
+    private async Task UsefulAsync()
+    {
+        if (SelectedSample is not { } sample) return;
+        try
+        {
+            var order = await client.UsefulFirstAsync(sample.Id);
+            if (SelectedSample?.Id != sample.Id || OrderIndex != UsefulOrder) return;
+            _useful = order.Select((asset, i) => (asset, i)).ToDictionary(pair => pair.asset, pair => pair.i);
+        }
+        catch (MosaicApiException e)
+        {
+            Error = e.Message;
+        }
         Sort();
         Show();
+    }
+
+    /// <summary>Trains our own model on every level given so far and loads the sample again, with the model as one more tool.</summary>
+    [RelayCommand]
+    private async Task TrainAsync()
+    {
+        if (SelectedSample is not { } sample || IsTraining) return;
+        IsTraining = true;
+        try
+        {
+            Error = null;
+            await client.TrainLevelsAsync(sample.Id);
+            await RefreshAsync();
+        }
+        catch (MosaicApiException e)
+        {
+            Error = e.Message;
+        }
+        finally
+        {
+            IsTraining = false;
+        }
     }
 
     partial void OnSelectedToolChanged(LabelToolChoice? value)
@@ -285,6 +352,12 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
             _listing = false;
             _all = [.. sheet.Items.Select((item, i) => new LabelTileViewModel(item, pictures, tile => Current = tile) { Position = i })];
             _undo.Clear();
+            ModelNote = _runs.FirstOrDefault(run => run.Tool == BuiltInTool.OwnLevels)?.Note;
+            if (OrderIndex == UsefulOrder)
+            {
+                var order = await client.UsefulFirstAsync(picked.Id);
+                _useful = order.Select((asset, i) => (asset, i)).ToDictionary(pair => pair.asset, pair => pair.i);
+            }
             Sort();
             Show(_all.FirstOrDefault(tile => tile.Asset.Id == keep));
             Score();
@@ -316,6 +389,7 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
             {
                 0 => top?.Score ?? -1,
                 1 => tile.Says.Count < 2 ? -1 : tile.Says.Max(said => said.Score) - tile.Says.Min(said => said.Score),
+                UsefulOrder => _useful.TryGetValue(tile.Asset.Id, out var place) ? -place : double.NegativeInfinity,
                 _ => -tile.Position,
             };
         }
@@ -353,7 +427,23 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
         Summary = $"{sample.Name}: {_all.Count} photos, {judged} with a level"
             + (judged == 0 ? "" : " (" + string.Join(", ", Levels.All.Select(level => $"{by.GetValueOrDefault(level)} {level}")) + ")")
             + $".   {_shown.Count} in this list.";
+        // What the model needs: for each of its questions, photos on both sides of it.
+        var ranks = _all.Where(tile => tile.IsJudged).Select(tile => Levels.Rank(tile.Level!.Value) ?? 0).ToList();
+        Have = judged == 0 ? [] : [.. Enumerable.Range(1, Levels.All.Count - 1).Select(cut =>
+        {
+            var (are, not) = (ranks.Count(rank => rank >= cut), ranks.Count(rank => rank < cut));
+            var few = Math.Min(are, not);
+            var side = are <= not ? "that are" : "that are not";
+            var verdict = few < LevelModel.MinEach ? $"{LevelModel.MinEach - few} more {side}, and the model can learn this"
+                : few < GoodSet ? $"enough to learn from; about {GoodSet} on each side make a good set ({GoodSet - few} more {side})"
+                : "a good set";
+            return new HaveRow($"{Levels.All[cut]} or more: {are} are, {not} are not.   {verdict}.", Math.Min(100, 100.0 * few / GoodSet), few >= LevelModel.MinEach);
+        })];
     }
+
+    /// <summary>About this many photos on each side of a question are a good set for a model this small. A rule of thumb:
+    /// what the model says of itself after training (its note) is the better guide.</summary>
+    private const int GoodSet = 100;
 
     public void SetGridWidth(double width)
     {

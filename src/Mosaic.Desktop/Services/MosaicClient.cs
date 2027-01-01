@@ -169,6 +169,18 @@ public sealed class MosaicClient(HttpClient http, string serverName, string? use
     public Task<LabelBoxesDto> LabelBoxesAsync(long sampleId, long assetId, CancellationToken ct = default) =>
         GetAsync<LabelBoxesDto>($"samples/{sampleId}/labels/{assetId}", ct);
 
+    /// <summary>Trains our own level model on the levels given and lets it say its level of every photo of the sample.</summary>
+    public async Task<LabelTrainDto> TrainLevelsAsync(long sampleId, CancellationToken ct = default)
+    {
+        var response = await SendAsync(() => http.PostAsync($"samples/{sampleId}/labels/train", null, ct));
+        await EnsureOkAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<LabelTrainDto>(ct))!;
+    }
+
+    /// <summary>The photos of the sample without a level, the most useful to judge first.</summary>
+    public Task<List<long>> UsefulFirstAsync(long sampleId, CancellationToken ct = default) =>
+        GetAsync<List<long>>($"samples/{sampleId}/labels/useful", ct);
+
     /// <summary>How each tool's labelled boxes stand against what a person said, over the sample.</summary>
     public Task<List<LabelBoxScoreDto>> LabelBoxScoresAsync(long sampleId, CancellationToken ct = default) =>
         GetAsync<List<LabelBoxScoreDto>>($"samples/{sampleId}/labels/box-score", ct);

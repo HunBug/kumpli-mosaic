@@ -35,11 +35,26 @@
                         </ComboBox.ItemTemplate>
                     </ComboBox>
                     <Button Content="Load again (F5)" Command="{Binding RefreshCommand}" Focusable="False" />
+                    <Button Content="Train our own model (T)" Command="{Binding TrainCommand}" Focusable="False"
+                            ToolTip.Tip="Learns from every level given so far (of every sample; the photos need a siglip run) and says its level of each photo here, as one more tool in the table. Train again after more levels." />
+                    <TextBlock Text="training…" VerticalAlignment="Center" IsVisible="{Binding IsTraining}" />
                 </StackPanel>
             </WrapPanel>
             <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" />
             <TextBlock Text="{Binding Note}" Opacity="0.85" FontSize="12" TextWrapping="Wrap"
                        IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <ItemsControl ItemsSource="{Binding Have}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:HaveRow">
+                        <Grid ColumnDefinitions="120,*" Margin="0,1">
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Bar}" Height="6" MinHeight="6" MinWidth="100" Width="110" HorizontalAlignment="Left"
+                                         VerticalAlignment="Center" Foreground="#FF4CD964" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="12" Opacity="0.85" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Text="{Binding ModelNote, StringFormat='Our own model: {0}'}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasModelNote}" />
             <!-- Each tool against the levels given: of the photos it calls "this level or more", how many are (P);
                  of those that are, how many it calls so (R); and how well its score sorts them to the front (AP). -->
             <Grid ColumnDefinitions="150,70,220,220,220,60" IsVisible="{Binding HasLevelScores}" Opacity="0.7">

@@ -75,6 +75,8 @@ public static class BuiltInTool
 {
     /// <summary>Groups the faces of a run by their embeddings. Its findings are of kind "group".</summary>
     public const string GroupFaces = "group-faces";
+    /// <summary>Our own model for the level of a photo, trained on the levels a person gave. Its findings are of kind "nsfw".</summary>
+    public const string OwnLevels = "own-levels";
 }
 
 /// <summary>The ways the server can group faces. The method is the version of the grouping run.</summary>

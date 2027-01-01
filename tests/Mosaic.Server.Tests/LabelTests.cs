@@ -107,6 +107,91 @@ public class LabelTests(PostgresFixture postgres)
         Assert.Equal((1, 0, 1, 1.0, 0.5), (score.Right, score.Wrong, score.Missed, score.Precision, score.Recall));
     }
 
+    /// <summary>
+    /// Made-up photos with an embedding each (a run of a made-up "siglip"): the level shows along one direction.
+    /// Every tenth photo is a near copy of the one before it. Returns the sample and, per photo, its id and true level.
+    /// </summary>
+    private static async Task<(long Sample, List<(long Asset, int Rank)> Photos)> MadeUpPhotosAsync(MosaicApp app, int count)
+    {
+        await using var conn = new NpgsqlConnection(app.ConnectionString);
+        var sample = await conn.ExecuteScalarAsync<long>("insert into sample (name, description) values ('made-up', 'made-up photos') returning id");
+        var run = await conn.ExecuteScalarAsync<long>($"insert into run (tool, tool_version, sample_id) values ('siglip', 'made-up', {sample}) returning id");
+        var random = new Random(7);
+        var photos = new List<(long, int)>();
+        float[]? last = null;
+        for (var i = 0; i < count; i++)
+        {
+            var rank = i % 10 < 6 ? 0 : i % 10 < 8 ? 1 : i % 10 < 9 ? 2 : 3;
+            var v = new float[16];
+            for (var d = 0; d < v.Length; d++) v[d] = (float)((random.NextDouble() - 0.5) * 0.3);
+            v[0] += 1;
+            v[1] += rank * 0.25f;
+            if (i % 10 == 5 && last is not null) v = [.. last.Select(x => x + 0.001f)];   // a second shot of the same moment
+            var length = MathF.Sqrt(v.Sum(x => x * x));
+            v = [.. v.Select(x => x / length)];
+            if (i % 10 == 4) last = v;
+            var asset = await conn.ExecuteScalarAsync<long>("insert into asset (sha256, size, media_type) values (@sha, 1, 'photo') returning id", new { sha = i.ToString("x64") });
+            await conn.ExecuteAsync($"insert into sample_asset (sample_id, asset_id, position) values ({sample}, {asset}, {i})");
+            await conn.ExecuteAsync($"insert into run_item (run_id, asset_id, state) values ({run}, {asset}, 'done')");
+            var finding = await conn.ExecuteScalarAsync<long>($"insert into finding (run_id, asset_id, kind) values ({run}, {asset}, 'photo') returning id");
+            await conn.ExecuteAsync("insert into finding_embedding (finding_id, model, dims, embedding) values (@finding, 'siglip2-b16-webli', 16, @vector::vector)",
+                new { finding, vector = "[" + string.Join(',', v.Select(x => x.ToString(System.Globalization.CultureInfo.InvariantCulture))) + "]" });
+            photos.Add((asset, rank));
+        }
+        return (sample, photos);
+    }
+
+    [Fact]
+    public async Task Our_own_model_learns_from_the_levels_given_and_the_most_useful_photos_come_first()
+    {
+        await using var app = await MosaicApp.StartAsync(postgres);
+        var client = app.CreateClient();
+        var (sample, photos) = await MadeUpPhotosAsync(app, 300);
+        string[] levels = ["none", "mild", "nude", "explicit"];
+
+        // Before anything is judged: nothing to learn from, said in words; the useful order still works.
+        var early = await client.PostAsync($"/samples/{sample}/labels/train", null);
+        Assert.Equal(HttpStatusCode.BadRequest, early.StatusCode);
+        Assert.Contains("Too few levels", await early.Content.ReadAsStringAsync());
+        var order = (await client.GetFromJsonAsync<List<long>>($"/samples/{sample}/labels/useful"))!;
+        Assert.Equal(300, order.Count);
+        // A second shot of the same moment waits: each near copy comes after its original, far down the list.
+        var place = order.Select((asset, i) => (asset, i)).ToDictionary(pair => pair.asset, pair => pair.i);
+        var copies = Enumerable.Range(0, 30).Select(n => (Original: photos[n * 10 + 4].Asset, Copy: photos[n * 10 + 5].Asset)).ToList();
+        Assert.True(copies.Count(pair => Math.Max(place[pair.Original], place[pair.Copy]) >= 250) >= 28, "the twin of a picked photo is left for the end");
+
+        // The first 200 get their level; the model is trained.
+        foreach (var (asset, rank) in photos.Take(200))
+            await client.PostAsJsonAsync("/facts", new CreateFactRequest(asset, "level", "yes", Value: levels[rank], By: "boo"));
+        var trained = (await (await client.PostAsync($"/samples/{sample}/labels/train", null)).Content.ReadFromJsonAsync<LabelTrainDto>())!;
+        Assert.Equal(200, trained.Photos);
+        Assert.Equal([("mild", 80, 120, true), ("nude", 40, 160, true), ("explicit", 20, 180, true)], trained.Cuts.Select(cut => (cut.Cut, cut.Are, cut.AreNot, cut.Learnt)));
+        Assert.All(trained.Cuts, cut => Assert.True(cut.Sorted > 0.8 && cut.SortedWithHalf is not null, $"{cut.Cut}: {cut.Sorted}"));
+        Assert.StartsWith("Learnt from 200 photos with a level. On photos it had not seen, nude or more: AP 0.", trained.Note);
+
+        // It is a run like a tool's: in the sheet, with a level for every photo, right for most of those it never saw.
+        var sheet = (await client.GetFromJsonAsync<LabelSheetDto>($"/samples/{sample}/labels"))!;
+        var own = Assert.Single(sheet.Runs);
+        Assert.Equal(("own-levels", trained.RunId, trained.Note), (own.Tool, own.RunId, own.Note));
+        var said = sheet.Items.ToDictionary(item => item.Asset.Id, item => item.Says.Single());
+        var fresh = photos.Skip(200).ToList();
+        Assert.True(fresh.Count(photo => said[photo.Asset].Level == levels[photo.Rank]) >= 75, "most of the 100 unseen photos get their level");
+        Assert.True(fresh.Where(photo => photo.Rank >= 2).All(photo => said[photo.Asset].Score > 0.5), "what is nude or more is surely not plain");
+
+        // Now the order comes from the model: only photos without a level, and again no twins near the top.
+        order = (await client.GetFromJsonAsync<List<long>>($"/samples/{sample}/labels/useful"))!;
+        Assert.Equal(100, order.Count);
+        Assert.All(order, asset => Assert.Contains(fresh, photo => photo.Asset == asset));
+
+        // Trained again after more levels: one model per sample, the old one is gone.
+        foreach (var (asset, rank) in photos.Skip(200).Take(50))
+            await client.PostAsJsonAsync("/facts", new CreateFactRequest(asset, "level", "yes", Value: levels[rank], By: "boo"));
+        var again = (await (await client.PostAsync($"/samples/{sample}/labels/train", null)).Content.ReadFromJsonAsync<LabelTrainDto>())!;
+        Assert.Equal(250, again.Photos);
+        var runs = (await client.GetFromJsonAsync<List<RunDto>>("/runs"))!.Where(run => run.Tool == "own-levels").ToList();
+        Assert.Equal(again.RunId, Assert.Single(runs).Id);
+    }
+
     [Fact]
     public async Task Levels_come_back_from_the_plain_files_with_their_value()
     {

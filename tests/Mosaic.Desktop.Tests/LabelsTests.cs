@@ -181,5 +181,15 @@ public class LabelsTests(PostgresFixture postgres)
         Assert.Equal(3, Tiles().Count);
         Assert.All(Tiles(), tile => Assert.True(tile.IsJudged));
         Assert.EndsWith("3 in this list.", labels.Summary);
+
+        // ---- For training: how many levels there are against what the model needs, the order that helps it most, and T ----
+        Assert.Equal(3, labels.Have.Count);
+        Assert.Equal(("mild or more: 2 are, 1 are not.   7 more that are not, and the model can learn this.", false), (labels.Have[0].Text, labels.Have[0].Enough));
+        Assert.StartsWith("explicit or more: 0 are, 3 are not.   8 more that are,", labels.Have[2].Text);
+        (labels.ShowIndex, labels.OrderIndex) = (2, 3);
+        await UntilAsync(() => Tiles().Count == 3 && labels.Error is null, "the most useful first (all have a level here: as in the sample)");
+        Assert.False(labels.HasModelNote);
+        window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.None);
+        await UntilAsync(() => labels.Error?.StartsWith("Too few levels to learn from", StringComparison.Ordinal) == true && !labels.IsTraining, "too few levels, said in words");
     }
 }

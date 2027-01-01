@@ -90,6 +90,8 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 82 | 2026-12-31 | Undo in Labels leaves the photo or box without an answer, also when the undone answer had corrected an earlier one. | Simple and never wrong; awaiting Boo |
 | 83 | 2027-01-01 | The small NudeNet (`tools/nudenet`, 320n) is removed; `nudenet-640m` is the body detector. Runs already made with the small one stay. | Boo after labelling on 2008: "we can remove the small nudenet" |
 | 84 | 2027-01-01 | In the app the large picture is fetched in a lane of its own, and of the waiting thumbnails the newest request goes first; a picture on disk waits for nothing. | Boo: the previews stuck behind an old queue of thumbnails |
+| 85 | 2027-01-01 | Our own level model is three yes/no questions (mild or more, nude or more, explicit) answered by logistic regression on the SigLIP 2 photo embedding, trained in C# on the server from the levels of every sample. It is stored as a run (`own-levels`) so it is listed and scored like a tool; on photos it learnt from it answers with a model that did not see them. | Small, fast, no Python, learns our photos and our levels; awaiting Boo's numbers on 2008 |
+| 86 | 2027-01-01 | "Most useful first" = 0.6 × how unsure + 0.4 × how likely not plain, times how far the photo is from the nearest judged or earlier-picked one (full weight from cosine distance 0.25). Numbers are first guesses. | Boo: do not annotate similar images; positives are rare so likely ones count too |
 
 ## Proposed (AI), to confirm while building
 

@@ -60,6 +60,7 @@ public partial class LabelsView : UserControl
                 case Key.R when !shift: viewModel.RelabelCommand.Execute(null); break;
                 case Key.B when !shift: viewModel.ShowBoxes = !viewModel.ShowBoxes; break;
                 case Key.F5 when !shift: viewModel.RefreshCommand.Execute(null); break;
+                case Key.T when !shift: viewModel.TrainCommand.Execute(null); break;
                 default: e.Handled = false; break;
             }
         }

@@ -163,6 +163,7 @@ Not looked at, only counted:
 | Date | What |
 |---|---|
 | 2026-12-31 | Night run of 2005–2008 done (10,157 photos, five tools each, no failure). Looks like offers every person. Five more tools (four whole-photo classifiers, NudeNet 640m). Facts with a value (`level`, `body`), the Labels place with scores. 131 tests |
+| 2027-01-01 | Picture lanes in the app; small NudeNet removed; `animals` tool; our own level model with honest scores, "Most useful first", bars for how many levels there are. 137 tests |
 | 2026-12-29 | Restart. Vision, architecture, decisions 1-24, guidelines and plan written |
 | 2026-12-29 | Tasks 1.1, 1.2, 2.1, 3.1 done; 1.3 built; scoring rule in Core. 81 tests |
 | 2026-12-29 | 1.3 ticked by Boo. Tasks 2.2 (InsightFace, embeddings, GPU check) and 2.3 (Runs and Results places) done. 85 tests |

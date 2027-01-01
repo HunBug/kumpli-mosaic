@@ -227,8 +227,14 @@ corner of each tile, and a Label picker that keeps only the files with one label
     table says which whole-photo tool finds them best.
 - Boo after labelling on 2008 (2027-01-01): the bigger NudeNet is "maybe better", it "still misses the male
   genitalias"; the small one is removed (its old runs stay).
+- **Built 2027-01-01, not tried by Boo:** our own level model (`own-levels`: three logistic regressions on the
+  `siglip` vector, in C#), trained from the Labels place with `T` on the levels of every sample, scored on photos
+  it had not seen (5 parts), with a note whether more levels still help (all levels against half of them); the
+  order **Most useful first** (unsure or likely photos, near copies pushed back); bars for how many levels there
+  are per question. Tried on made-up photos only. Boo has 516 levels on 2008 (116 none, 161 mild, 186 nude, 53
+  explicit): enough for all three questions.
 - **Open, in this order:**
-  - a classifier of our own on the `siglip` vectors, trained on Boo's levels (few hundred are enough to start);
+  - Boo trains it on 2008 and we read its numbers beside the ready tools; then run it over the other years;
   - export of the corrected boxes in a training format (YOLO), then fine-tuning NudeNet's 640m (its `.pt` file is
     where the ONNX one came from) if no ready detector is good enough;
   - NudeNet run per person (detect people, look at each crop), if the bigger model alone does not help;

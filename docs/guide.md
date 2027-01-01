@@ -161,6 +161,21 @@ Several tools say of a whole photo how far it goes; you say what is true; the to
 - The numbers only count photos with a level. The first ones you judge are the ones the tools put first, so early numbers flatter the tools; they get honest as plain photos from further down get a level.
 - What each level means for us: none = nothing to speak of; mild = swimwear, underwear, a bare chest or belly; nude = a bare breast or bottom; explicit = bare genitals, or sex.
 
+## Train our own model on your levels
+
+A small model of our own learns your levels from the photos' `siglip` vectors. It then takes part like any tool.
+
+1. The photos need a `siglip` run (the night run made one for 2004–2008).
+2. **Labels**: give levels. The bars under the summary show, for "mild or more", "nude or more" and "explicit", how many photos you have on each side and whether that is enough (8 on each side to learn at all, about 100 for a good set).
+3. Press `T` (**Train our own model**). It takes some seconds. It learns from the levels of every sample, not only this one.
+4. `own-levels` is now a line in the table and a tool under **Sort by**. Its numbers are honest: of a photo you gave a level, it says what a model trained without that photo says.
+5. The line "Our own model: …" says how well it sorts photos it had not seen, what it reached with half of your levels, and so whether more levels would still help.
+6. Order **Most useful first**, and judge from the top: the photos the model is least sure of or thinks likely, without near copies of photos you judged or that come earlier. Then `T` again.
+
+- Before the first training, **Most useful first** goes by how far the ready tools are apart.
+- A round that works: 50 to 100 levels from **Most useful first**, `T`, look at the line, again.
+- The model is retrained from scratch each time; only the newest one per sample is kept.
+
 ## Say which boxes of a body detector are right
 
 1. **Labels**, a photo with boxes (dashed amber, with the label and score). `Tab` lights the next box, or click it.

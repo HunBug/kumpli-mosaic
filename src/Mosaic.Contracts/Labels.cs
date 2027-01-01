@@ -2,7 +2,8 @@ namespace Mosaic.Contracts;
 
 /// <summary>A run that said something of whole photos of a sample (a level). The newest of each tool.</summary>
 /// <param name="Boxes">The run also gave boxes with labels (a body detector).</param>
-public sealed record LabelRunDto(long RunId, string Tool, string ToolVersion, bool Boxes, int Done, int Total);
+/// <param name="Note">What the run says of itself; for our own model, how it did on photos it had not seen.</param>
+public sealed record LabelRunDto(long RunId, string Tool, string ToolVersion, bool Boxes, int Done, int Total, string? Note = null);
 
 /// <summary>What one run said of one photo as a whole.</summary>
 /// <param name="Level">none, mild, nude, explicit; or nsfw from a tool that only knows "plain or not".</param>
@@ -29,3 +30,14 @@ public sealed record LabelCountDto(string Label, int Right, int Wrong, int Misse
 /// <param name="NotJudged">Boxes nobody has looked at yet: they count neither for nor against the run.</param>
 public sealed record LabelBoxScoreDto(long RunId, string Tool, int Right, int Wrong, int Missed, int NotJudged, int Ignored,
     double? Precision, double? Recall, IReadOnlyList<LabelCountDto> ByLabel);
+
+/// <summary>One of the model's three questions ("nude or more?") after training.</summary>
+/// <param name="Are">Photos with a level that are this level or more; <paramref name="AreNot"/>: that are less.</param>
+/// <param name="Learnt">False: too few photos on one side, the question was left out.</param>
+/// <param name="Sorted">How well the model sorts such photos to the front, on photos it had not seen (average precision, 1 is best).</param>
+/// <param name="SortedWithHalf">The same with only half of the levels: how much the second half helped.</param>
+public sealed record LabelCutDto(string Cut, int Are, int AreNot, bool Learnt, double? Sorted, double? SortedWithHalf);
+
+/// <summary>Our own level model was trained and has said its level of every photo of the sample.</summary>
+/// <param name="Photos">Photos with a level and an embedding that it learnt from (of every sample).</param>
+public sealed record LabelTrainDto(long RunId, int Photos, IReadOnlyList<LabelCutDto> Cuts, string Note);
