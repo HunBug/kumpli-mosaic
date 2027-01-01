@@ -225,6 +225,8 @@ corner of each tile, and a Label picker that keeps only the files with one label
     level; the detectors' boxes right / wrong / ignore / relabel, missed ones drawn, right / wrong / missed per tool.
   - **Done when:** Boo has given levels to a few hundred photos of one sample (plain ones among them) and the
     table says which whole-photo tool finds them best.
+- Boo after labelling on 2008 (2027-01-01): the bigger NudeNet is "maybe better", it "still misses the male
+  genitalias"; the small one is removed (its old runs stay).
 - **Open, in this order:**
   - a classifier of our own on the `siglip` vectors, trained on Boo's levels (few hundred are enough to start);
   - export of the corrected boxes in a training format (YOLO), then fine-tuning NudeNet's 640m (its `.pt` file is

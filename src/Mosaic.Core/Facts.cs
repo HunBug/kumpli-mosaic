@@ -57,7 +57,7 @@ public static class FactAnswer
 }
 
 /// <summary>
-/// The things of a body a box can be said to show, in the words the body detectors use (tools/nudenet), so a
+/// The things of a body a box can be said to show, in the words the body detectors use (tools/nudenet-640m), so a
 /// box drawn by hand and a box a tool found can be held against each other.
 /// </summary>
 public static class BodyLabels

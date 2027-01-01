@@ -1,8 +1,7 @@
 """Mosaic tool: what of a body is seen in a photo, as labelled boxes, and one level for the whole photo.
 
 The model is NudeNet's bigger detector (640m: a medium YOLO looking at 640 pixels, about 100 MB; AGPL-3.0),
-fetched by setup.py and run through the `nudenet` package by ONNX Runtime on the CPU. The same labels as the
-small one in tools/nudenet, to be compared with it. It knows 18 things: breast, buttocks, genitalia, anus, belly, armpits and
+fetched by setup.py and run through the `nudenet` package by ONNX Runtime on the CPU. It knows 18 things: breast, buttocks, genitalia, anus, belly, armpits and
 feet, each "covered" or "exposed" where that makes sense, and female / male faces.
 Speaks the tool contract in docs/tool-contract.md.
 

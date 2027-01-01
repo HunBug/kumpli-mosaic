@@ -88,6 +88,8 @@ Add new rows; don't delete old ones. If a decision changes, add a row that says 
 | 80 | 2026-12-31 | Whole-photo classifiers come first for NSFW: the photos in question are few, so what matters is a tool that sorts them to the front; boxes come second. Several ready classifiers are run side by side and scored on Boo's levels before anything is trained. | Boo: "a more reliable, whole-photo classifier would help a lot what photos to check"; NudeNet small "almost useless" |
 | 81 | 2026-12-31 | A fact may say a value: `level` (none, mild, nude, explicit for a whole photo) and `body` (a box shows this label). Our four levels are the common scale; each tool's own classes are turned into them, and a tool that only knows "plain or not" says `nsfw`. | Needed to judge and score labellers (decision 79); awaiting Boo's look |
 | 82 | 2026-12-31 | Undo in Labels leaves the photo or box without an answer, also when the undone answer had corrected an earlier one. | Simple and never wrong; awaiting Boo |
+| 83 | 2027-01-01 | The small NudeNet (`tools/nudenet`, 320n) is removed; `nudenet-640m` is the body detector. Runs already made with the small one stay. | Boo after labelling on 2008: "we can remove the small nudenet" |
+| 84 | 2027-01-01 | In the app the large picture is fetched in a lane of its own, and of the waiting thumbnails the newest request goes first; a picture on disk waits for nothing. | Boo: the previews stuck behind an old queue of thumbnails |
 
 ## Proposed (AI), to confirm while building
 

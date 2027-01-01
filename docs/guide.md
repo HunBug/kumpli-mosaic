@@ -131,13 +131,13 @@ For somebody who is in the photo from behind, covered or too far away: there is 
 
 A tool that says what is seen in a photo and how far it goes. Nothing is hidden or blurred by it.
 
-1. **Runs**: tick `nudenet`, pick the sample, **Start**. It runs on this machine, on the CPU.
+1. **Runs**: tick `nudenet-640m`, pick the sample, **Start**. It runs on the CPU.
 2. **Results**, that run. Each box carries a label: "female breast, exposed", "belly, covered", "buttocks, exposed" …
 3. The corner of each photo shows its level: **none**, **mild**, **nude** or **explicit** (the highest of its boxes).
 4. The **Label** picker keeps only the photos with one label or one level, with how many there are.
 
 - The levels are ours, set on top of the model's labels: explicit = genitalia or anus exposed; nude = female breast or buttocks exposed; mild = those covered, a bare belly, a bare male chest; none = the rest.
-- The model is small and makes many mistakes. `nudenet-640m` is the same detector with its bigger model, to hold against it. Faces are left to the face tools.
+- It makes mistakes (it still misses male genitalia). The runs of the first, small `nudenet` stay in the lists; that tool itself was removed. Faces are left to the face tools.
 
 ## Find the animals in photos
 
@@ -150,7 +150,7 @@ A tool that says what is seen in a photo and how far it goes. Nothing is hidden 
 
 Several tools say of a whole photo how far it goes; you say what is true; the tools get a score from that.
 
-1. **Runs**: tick the whole-photo tools and start them on the sample: `nsfw-freepik` (four levels), `nsfw-marqo`, `nsfw-adamcodd`, `nsfw-falconsai` (these three only say "plain or not": **none** or **nsfw**), and `nudenet` / `nudenet-640m` (a level from their boxes).
+1. **Runs**: tick the whole-photo tools and start them on the sample: `nsfw-freepik` (four levels), `nsfw-marqo`, `nsfw-adamcodd`, `nsfw-falconsai` (these three only say "plain or not": **none** or **nsfw**), and `nudenet-640m` (a level from its boxes).
 2. **Labels**, pick the sample. The photos are sorted **Likeliest first**: the ones a tool is surest are not plain. The amber corner is the tools' guess with its score.
 3. Look at the large photo. Under it, each tool's answer. Press `0` none, `1` mild, `2` nude, `3` explicit. The photo gets a green frame and the next one without a level comes.
 4. `Space` skips a photo. `U` takes the last answer back. Another number on a judged photo corrects it.

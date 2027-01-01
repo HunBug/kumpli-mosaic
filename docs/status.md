@@ -20,7 +20,7 @@ Code exists and is tested (2026-12-30): **116 tests, all pass** (`scripts/dev te
 | 5.1 Grouping | Built and **used by Boo on 2004** (nearly all important faces named). Ask about one name (Q), looks-like lists with counts, group progress, checking names, folder order |
 | 5.2 Promote and "who is this?" | Built: default tools, name suggestions sorted by likeness, the run the views use (★). The ★ not tried by Boo |
 | 5.3 Immich | Not started. What it needs on neolinux is there |
-| 6.1 Labels for what is seen of a body | Built: `tools/nudenet`, labels and levels in Results. **Not run on real photos yet** |
+| 6.1 Labels for what is seen of a body | Built: `tools/nudenet-640m` (the small `nudenet` was removed 2027-01-01), whole-photo classifiers, the Labels place. Boo is giving levels on 2008 |
 | A person in a photo with no face | Built in its simplest form: fact kind `present`, set in Verify (A) |
 | Photos: zoom, move, lighten, close-up | Done, on every large photo |
 | 6.4 Scale | First round done: measured at 100,000 made-up faces, the slow spots fixed (table below). The app still loads a whole run |
