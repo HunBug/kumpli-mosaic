@@ -54,7 +54,7 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Text="{Binding ModelNote, StringFormat='Our own model: {0}'}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasModelNote}" />
+            <TextBlock Text="{Binding ModelNote}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasModelNote}" ToolTip.Tip="What our own model said of itself when it was trained last, once per embedding model." />
             <!-- Each tool against the levels given: of the photos it calls "this level or more", how many are (P);
                  of those that are, how many it calls so (R); and how well its score sorts them to the front (AP). -->
             <Grid ColumnDefinitions="150,70,220,220,220,60" IsVisible="{Binding HasLevelScores}" Opacity="0.7">

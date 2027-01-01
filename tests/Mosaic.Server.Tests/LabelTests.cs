@@ -167,12 +167,12 @@ public class LabelTests(PostgresFixture postgres)
         Assert.Equal(200, trained.Photos);
         Assert.Equal([("mild", 80, 120, true), ("nude", 40, 160, true), ("explicit", 20, 180, true)], trained.Cuts.Select(cut => (cut.Cut, cut.Are, cut.AreNot, cut.Learnt)));
         Assert.All(trained.Cuts, cut => Assert.True(cut.Sorted > 0.8 && cut.SortedWithHalf is not null, $"{cut.Cut}: {cut.Sorted}"));
-        Assert.StartsWith("Learnt from 200 photos with a level. On photos it had not seen, nude or more: AP 0.", trained.Note);
+        Assert.StartsWith("On siglip2-b16-webli: learnt from 200 photos with a level. On photos it had not seen, nude or more: AP 0.", trained.Note);
 
         // It is a run like a tool's: in the sheet, with a level for every photo, right for most of those it never saw.
         var sheet = (await client.GetFromJsonAsync<LabelSheetDto>($"/samples/{sample}/labels"))!;
         var own = Assert.Single(sheet.Runs);
-        Assert.Equal(("own-levels", trained.RunId, trained.Note), (own.Tool, own.RunId, own.Note));
+        Assert.Equal(("own-levels:siglip2-b16-webli", trained.RunId, trained.Note), (own.Tool, own.RunId, own.Note));
         var said = sheet.Items.ToDictionary(item => item.Asset.Id, item => item.Says.Single());
         var fresh = photos.Skip(200).ToList();
         Assert.True(fresh.Count(photo => said[photo.Asset].Level == levels[photo.Rank]) >= 75, "most of the 100 unseen photos get their level");
@@ -188,7 +188,7 @@ public class LabelTests(PostgresFixture postgres)
             await client.PostAsJsonAsync("/facts", new CreateFactRequest(asset, "level", "yes", Value: levels[rank], By: "boo"));
         var again = (await (await client.PostAsync($"/samples/{sample}/labels/train", null)).Content.ReadFromJsonAsync<LabelTrainDto>())!;
         Assert.Equal(250, again.Photos);
-        var runs = (await client.GetFromJsonAsync<List<RunDto>>("/runs"))!.Where(run => run.Tool == "own-levels").ToList();
+        var runs = (await client.GetFromJsonAsync<List<RunDto>>("/runs"))!.Where(run => run.Tool.StartsWith("own-levels", StringComparison.Ordinal)).ToList();
         Assert.Equal(again.RunId, Assert.Single(runs).Id);
     }
 

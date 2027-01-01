@@ -1,0 +1,10 @@
+{
+  "name": "siglip-so400m",
+  "version": "siglip2-so400m16-512-webli-1",
+  "reads": ["photo"],
+  "finds": ["photo"],
+  "gpuMemoryMb": 4000,
+  "command": ["uv", "run", "--frozen", "--no-sync", "main.py"],
+  "startTimeoutSeconds": 300,
+  "itemTimeoutSeconds": 300
+}

@@ -233,8 +233,15 @@ corner of each tile, and a Label picker that keeps only the files with one label
   order **Most useful first** (unsure or likely photos, near copies pushed back); bars for how many levels there
   are per question. Tried on made-up photos only. Boo has 516 levels on 2008 (116 none, 161 mild, 186 nude, 53
   explicit): enough for all three questions.
+- **Quality first (decision 87), 2027-01-01:** `siglip-so400m` added (SigLIP 2 SO400M/16 at 512 px, 1152 numbers;
+  about 5 s per photo on the laptop's CPU, not timed on neolinux's GPU). The level model is trained once per
+  embedding model, so the table shows what the larger one buys.
 - **Open, in this order:**
-  - Boo trains it on 2008 and we read its numbers beside the ready tools; then run it over the other years;
+  - Boo runs `siglip-so400m` on 2008, trains (`T`), and we read the two `own-levels` lines beside the ready tools;
+  - the giant SigLIP 2 (g-opt/16) if SO400M clearly beats B/16: try whether it fits neolinux's 6 GB;
+  - the same look at the other tools under "quality first": InsightFace `buffalo_l` is its largest free pack
+    (`antelopev2` is the other to try), YOLOX-S in `animals` is small (YOLOX-X exists), Freepik is the largest of
+    the whole-photo classifiers we run;
   - export of the corrected boxes in a training format (YOLO), then fine-tuning NudeNet's 640m (its `.pt` file is
     where the ONNX one came from) if no ready detector is good enough;
   - NudeNet run per person (detect people, look at each crop), if the bigger model alone does not help;

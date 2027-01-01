@@ -352,7 +352,8 @@ public sealed partial class LabelsViewModel(MosaicClient client, PictureCache pi
             _listing = false;
             _all = [.. sheet.Items.Select((item, i) => new LabelTileViewModel(item, pictures, tile => Current = tile) { Position = i })];
             _undo.Clear();
-            ModelNote = _runs.FirstOrDefault(run => run.Tool == BuiltInTool.OwnLevels)?.Note;
+            var own = _runs.Where(run => run.Tool.StartsWith(BuiltInTool.OwnLevels, StringComparison.Ordinal) && run.Note is not null).Select(run => run.Note!).ToList();
+            ModelNote = own.Count == 0 ? null : string.Join("\n", own);
             if (OrderIndex == UsefulOrder)
             {
                 var order = await client.UsefulFirstAsync(picked.Id);

@@ -165,10 +165,10 @@ Several tools say of a whole photo how far it goes; you say what is true; the to
 
 A small model of our own learns your levels from the photos' `siglip` vectors. It then takes part like any tool.
 
-1. The photos need a `siglip` run (the night run made one for 2004–2008).
+1. The photos need an embedding: run `siglip-so400m` on the sample (the large model; on neolinux's GPU). The night run made the small one (`siglip`) for 2004–2008; with both there, the model is trained on each and you see two lines, `own-levels:siglip2-so400m16-512-webli` and `own-levels:siglip2-b16-webli`.
 2. **Labels**: give levels. The bars under the summary show, for "mild or more", "nude or more" and "explicit", how many photos you have on each side and whether that is enough (8 on each side to learn at all, about 100 for a good set).
 3. Press `T` (**Train our own model**). It takes some seconds. It learns from the levels of every sample, not only this one.
-4. `own-levels` is now a line in the table and a tool under **Sort by**. Its numbers are honest: of a photo you gave a level, it says what a model trained without that photo says.
+4. `own-levels:…` is now a line in the table and a tool under **Sort by**. Its numbers are honest: of a photo you gave a level, it says what a model trained without that photo says.
 5. The line "Our own model: …" says how well it sorts photos it had not seen, what it reached with half of your levels, and so whether more levels would still help.
 6. Order **Most useful first**, and judge from the top: the photos the model is least sure of or thinks likely, without near copies of photos you judged or that come earlier. Then `T` again.
 

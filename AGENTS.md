@@ -6,6 +6,19 @@ Mosaic is a private project of Boo and Maa: our own AI lab over our family archi
 Boo decides; AI writes most of the code. Boo is not a native English speaker: write docs and messages in short,
 plain sentences.
 
+## Quality first (Boo, 2027-01-01)
+
+**Good results come first. Not speed, not size, not convenience.** Boo builds this because mainstream tools make
+compromises and leave the fixing to the user. So:
+
+- Try the **most capable** model, method and settings first, even when slow. That gives the baseline. If it is
+  not good enough, smaller ones are not worth a look. If it is good, a faster one can be tried against it.
+- Never pick the small variant "to start with" because it is quicker to download, run or wire up. If the best
+  one cannot be used (no memory, no ready file, a licence), say so and name what was used instead.
+- **Warn Boo and let him decide** when something will take about 10 seconds or more per photo, or needs a machine
+  we do not have. Do not decide for him by choosing the fast one.
+- When reporting a model, say which size it is and what larger ones exist.
+
 ## At the start of a session
 
 1. Read `docs/status.md`: where the work stands and what is next.

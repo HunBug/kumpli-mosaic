@@ -1,0 +1,18 @@
+[project]
+name = "mosaic-tool-siglip-so400m"
+version = "0.1.0"
+description = "Mosaic tool: one embedding for the whole photo (SigLIP 2), for search by words and for photos that look alike"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy<3",
+    "opencv-python-headless>=4.10",
+]
+
+# onnxruntime comes in two builds that cannot live together; scripts/tools-setup picks one (see tools/insightface).
+[project.optional-dependencies]
+cpu = ["onnxruntime>=1.21"]
+gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.21"]
+
+[tool.uv]
+package = false
+conflicts = [[{ extra = "cpu" }, { extra = "gpu" }]]

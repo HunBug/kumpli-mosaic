@@ -12,14 +12,26 @@ public static class LabelEndpoints
 {
     private static readonly JsonSerializerOptions Json = JsonSerializerOptions.Web;
 
-    /// <summary>The embeddings our own model reads: one per photo, of the whole photo.</summary>
-    private const string PhotoModel = "siglip2-b16-webli";
+    /// <summary>
+    /// The embedding models that gave the photos of a sample a whole-photo embedding, the smallest vectors first.
+    /// Our own level model is trained once on each, so a larger embedding model can be held against a smaller one.
+    /// </summary>
+    private static async Task<List<string>> PhotoModelsAsync(NpgsqlConnection conn, long sample, CancellationToken ct) =>
+        [.. await conn.QueryAsync<string>(new CommandDefinition("""
+            select e.model from sample_asset sa
+              join finding f on f.asset_id = sa.asset_id and f.kind = 'photo' and f.region is null
+              join finding_embedding e on e.finding_id = f.id
+             where sa.sample_id = @sample group by e.model order by max(e.dims), e.model
+            """, new { sample }, cancellationToken: ct))];
+
+    /// <summary>The name our own level model runs under, for one embedding model.</summary>
+    private static string OwnTool(string model) => $"{BuiltInTool.OwnLevels}:{model}";
 
     private static float[] Parse(string vector) =>
         [.. vector.Trim('[', ']').Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture))];
 
     /// <summary>The whole-photo embedding of each photo of a sample that has one (the newest, when several runs made one).</summary>
-    private static async Task<Dictionary<long, float[]>> SampleVectorsAsync(NpgsqlConnection conn, long sample, CancellationToken ct)
+    private static async Task<Dictionary<long, float[]>> SampleVectorsAsync(NpgsqlConnection conn, long sample, string model, CancellationToken ct)
     {
         var rows = (await conn.QueryAsync<(long AssetId, string Vector)>(new CommandDefinition("""
             select distinct on (sa.asset_id) sa.asset_id, e.embedding::text
@@ -27,7 +39,7 @@ public static class LabelEndpoints
               join finding f on f.asset_id = sa.asset_id and f.kind = 'photo' and f.region is null
               join finding_embedding e on e.finding_id = f.id and e.model = @model
              where sa.sample_id = @sample order by sa.asset_id, f.id desc
-            """, new { sample, model = PhotoModel }, cancellationToken: ct))).ToList();
+            """, new { sample, model }, cancellationToken: ct))).ToList();
         return rows.AsParallel().Select(row => (row.AssetId, Vector: Parse(row.Vector))).ToDictionary(row => row.AssetId, row => row.Vector);
     }
 
@@ -43,75 +55,88 @@ public static class LabelEndpoints
             await using var conn = await db.OpenConnectionAsync(ct);
             if (!await conn.ExecuteScalarAsync<bool>(new CommandDefinition("select exists (select 1 from sample where id = @id)", new { id }, cancellationToken: ct)))
                 return Endpoints.Problem(404, "No such sample.");
-            var learn = (await conn.QueryAsync<(long AssetId, string Level, string Vector)>(new CommandDefinition("""
-                select distinct on (k.asset_id) k.asset_id, k.value, e.embedding::text
-                  from fact_current k
-                  join finding f on f.asset_id = k.asset_id and f.kind = 'photo' and f.region is null
-                  join finding_embedding e on e.finding_id = f.id and e.model = @model
-                 where k.kind = 'level' order by k.asset_id, k.id desc, f.id desc
-                """, new { model = PhotoModel }, cancellationToken: ct)))
-                .Where(row => Levels.Rank(row.Level) is not null).ToList();
-            var ranks = learn.Select(row => Levels.Rank(row.Level)!.Value).ToList();
-            var vectors = learn.AsParallel().AsOrdered().Select(row => Parse(row.Vector)).ToList();
-            var sides = Enumerable.Range(1, Levels.All.Count - 1).Select(cut => (Are: ranks.Count(r => r >= cut), AreNot: ranks.Count(r => r < cut))).ToList();
-            if (!sides.Any(side => side.Are >= LevelModel.MinEach && side.AreNot >= LevelModel.MinEach))
-                return Endpoints.Problem(400, $"Too few levels to learn from: the model needs at least {LevelModel.MinEach} photos that are mild or more and {LevelModel.MinEach} that are none "
-                    + $"(now {sides[0].Are} and {sides[0].AreNot}), each with an embedding from the siglip tool.");
-
-            // How well it sorts, on photos it had not seen; and the same with half of the levels, to see whether more would help.
-            double? Sorted(IReadOnlyList<double[]> answers, IReadOnlyList<int> truth, int cut) =>
-                LevelScoring.Score([.. answers.Select((sure, i) => new LevelCase(Levels.All[truth[i]], LevelModel.LevelOf(sure), sure[cut]))])[cut].AveragePrecision;
-            var honest = LevelModel.HonestAnswers(vectors, ranks);
-            var half = Enumerable.Range(0, ranks.Count).OrderBy(i => ranks[i]).Where((_, n) => n % 2 == 0).ToList();
-            var halfRanks = half.Select(i => ranks[i]).ToList();
-            var honestHalf = LevelModel.HonestAnswers([.. half.Select(i => vectors[i])], halfRanks);
-            var model = LevelModel.Train(vectors, ranks);
-            var cuts = sides.Select((side, cut) => new LabelCutDto(Levels.All[cut + 1], side.Are, side.AreNot, model.Learnt[cut],
-                model.Learnt[cut] ? Sorted(honest, ranks, cut) : null,
-                model.Learnt[cut] && halfRanks.Count(r => r > cut) >= LevelModel.MinEach ? Sorted(honestHalf, halfRanks, cut) : null)).ToList();
-
-            // In words, for the question that matters most and could be learnt: "nude or more" before "mild or more".
-            var main = cuts.Where(cut => cut.Learnt).OrderBy(cut => cut.Cut == Levels.Nude ? 0 : cut.Cut == Levels.Mild ? 1 : 2).First();
-            var verdict = main.SortedWithHalf is not { } before || main.Sorted is not { } now ? "too few levels yet to say whether more would help"
-                : now - before > 0.03 ? "more levels still help"
-                : now >= 0.9 ? "it sorts well, and more levels of the same kind add little"
-                : "more levels of the same kind add little: its mistakes need other photos (see \"Most useful first\"), or a better model";
-            var note = $"Learnt from {learn.Count} photos with a level. On photos it had not seen, {main.Cut} or more: AP {Two(main.Sorted)}"
-                + (main.SortedWithHalf is null ? "" : $" (with half of the levels {Two(main.SortedWithHalf)})") + $": {verdict}."
-                + (cuts.Any(cut => !cut.Learnt) ? "  Not learnt (too few photos): " + string.Join(", ", cuts.Where(cut => !cut.Learnt).Select(cut => cut.Cut + " or more")) + "." : "");
-
-            var ofSample = await SampleVectorsAsync(conn, id, ct);
-            var seen = learn.Select((row, i) => (row.AssetId, i)).ToDictionary(pair => pair.AssetId, pair => pair.i);
-            var says = ofSample.Select(photo => (photo.Key, Sure: seen.TryGetValue(photo.Key, out var i) ? honest[i] : model.Sure(photo.Value))).ToList();
-
-            await using var tx = await conn.BeginTransactionAsync(ct);
-            // The model before this one has nothing more to say.
-            await conn.ExecuteAsync(new CommandDefinition("delete from run where tool = @tool and sample_id = @id and kind <> 'promoted'",
-                new { id, tool = BuiltInTool.OwnLevels }, tx, cancellationToken: ct));
-            var runId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
-                insert into run (tool, tool_version, settings, sample_id, note)
-                values (@tool, 'logreg-siglip2-1', @settings::jsonb, @id, @note) returning id
-                """, new { id, tool = BuiltInTool.OwnLevels, note, settings = JsonSerializer.Serialize(new { photos = learn.Count, cuts }, Json) }, tx, cancellationToken: ct));
-            await conn.ExecuteAsync(new CommandDefinition("""
-                insert into run_item (run_id, asset_id, state, finished_at)
-                select @runId, asset_id, 'done', now() from unnest(@assets) as t(asset_id)
-                """, new { runId, assets = says.Select(s => s.Key).ToArray() }, tx, cancellationToken: ct));
-            await conn.ExecuteAsync(new CommandDefinition("""
-                insert into finding (run_id, asset_id, kind, score, data)
-                select @runId, asset_id, 'nsfw', score, data::jsonb from unnest(@assets, @scores, @data) as t(asset_id, score, data)
-                """, new
+            var models = await PhotoModelsAsync(conn, id, ct);
+            if (models.Count == 0)
+                return Endpoints.Problem(400, "No photo of this sample has a whole-photo embedding yet. Run siglip-so400m (or siglip) on the sample first.");
+            // Once on each embedding model, the smallest first: the answer given back is the largest one's.
+            LabelTrainDto? trained = null;
+            string? problem = null;
+            foreach (var model in models)
+            {
+                var learn = (await conn.QueryAsync<(long AssetId, string Level, string Vector)>(new CommandDefinition("""
+                    select distinct on (k.asset_id) k.asset_id, k.value, e.embedding::text
+                      from fact_current k
+                      join finding f on f.asset_id = k.asset_id and f.kind = 'photo' and f.region is null
+                      join finding_embedding e on e.finding_id = f.id and e.model = @model
+                     where k.kind = 'level' order by k.asset_id, k.id desc, f.id desc
+                    """, new { model }, cancellationToken: ct)))
+                    .Where(row => Levels.Rank(row.Level) is not null).ToList();
+                var ranks = learn.Select(row => Levels.Rank(row.Level)!.Value).ToList();
+                var vectors = learn.AsParallel().AsOrdered().Select(row => Parse(row.Vector)).ToList();
+                var sides = Enumerable.Range(1, Levels.All.Count - 1).Select(cut => (Are: ranks.Count(r => r >= cut), AreNot: ranks.Count(r => r < cut))).ToList();
+                if (!sides.Any(side => side.Are >= LevelModel.MinEach && side.AreNot >= LevelModel.MinEach))
                 {
-                    runId,
-                    assets = says.Select(s => s.Key).ToArray(),
-                    scores = says.Select(s => (float)Math.Round(s.Sure[0], 4)).ToArray(),
-                    data = says.Select(s => JsonSerializer.Serialize(new
+                    problem = $"Too few levels to learn from: the model needs at least {LevelModel.MinEach} photos that are mild or more and {LevelModel.MinEach} that are none "
+                        + $"(now {sides[0].Are} and {sides[0].AreNot}), each with an embedding from a siglip tool.";
+                    continue;
+                }
+
+                // How well it sorts, on photos it had not seen; and the same with half of the levels, to see whether more would help.
+                double? Sorted(IReadOnlyList<double[]> answers, IReadOnlyList<int> truth, int cut) =>
+                    LevelScoring.Score([.. answers.Select((sure, i) => new LevelCase(Levels.All[truth[i]], LevelModel.LevelOf(sure), sure[cut]))])[cut].AveragePrecision;
+                var honest = LevelModel.HonestAnswers(vectors, ranks);
+                var half = Enumerable.Range(0, ranks.Count).OrderBy(i => ranks[i]).Where((_, n) => n % 2 == 0).ToList();
+                var halfRanks = half.Select(i => ranks[i]).ToList();
+                var honestHalf = LevelModel.HonestAnswers([.. half.Select(i => vectors[i])], halfRanks);
+                var learner = LevelModel.Train(vectors, ranks);
+                var cuts = sides.Select((side, cut) => new LabelCutDto(Levels.All[cut + 1], side.Are, side.AreNot, learner.Learnt[cut],
+                    learner.Learnt[cut] ? Sorted(honest, ranks, cut) : null,
+                    learner.Learnt[cut] && halfRanks.Count(r => r > cut) >= LevelModel.MinEach ? Sorted(honestHalf, halfRanks, cut) : null)).ToList();
+
+                // In words, for the question that matters most and could be learnt: "nude or more" before "mild or more".
+                var main = cuts.Where(cut => cut.Learnt).OrderBy(cut => cut.Cut == Levels.Nude ? 0 : cut.Cut == Levels.Mild ? 1 : 2).First();
+                var verdict = main.SortedWithHalf is not { } before || main.Sorted is not { } now ? "too few levels yet to say whether more would help"
+                    : now - before > 0.03 ? "more levels still help"
+                    : now >= 0.9 ? "it sorts well, and more levels of the same kind add little"
+                    : "more levels of the same kind add little: its mistakes need other photos (see \"Most useful first\"), or a better model";
+                var note = $"On {model}: learnt from {learn.Count} photos with a level. On photos it had not seen, {main.Cut} or more: AP {Two(main.Sorted)}"
+                    + (main.SortedWithHalf is null ? "" : $" (with half of the levels {Two(main.SortedWithHalf)})") + $": {verdict}."
+                    + (cuts.Any(cut => !cut.Learnt) ? "  Not learnt (too few photos): " + string.Join(", ", cuts.Where(cut => !cut.Learnt).Select(cut => cut.Cut + " or more")) + "." : "");
+
+                var ofSample = await SampleVectorsAsync(conn, id, model, ct);
+                var seen = learn.Select((row, i) => (row.AssetId, i)).ToDictionary(pair => pair.AssetId, pair => pair.i);
+                var says = ofSample.Select(photo => (photo.Key, Sure: seen.TryGetValue(photo.Key, out var i) ? honest[i] : learner.Sure(photo.Value))).ToList();
+
+                await using var tx = await conn.BeginTransactionAsync(ct);
+                // The model before this one has nothing more to say.
+                await conn.ExecuteAsync(new CommandDefinition("delete from run where tool = @tool and sample_id = @id and kind <> 'promoted'",
+                    new { id, tool = OwnTool(model) }, tx, cancellationToken: ct));
+                var runId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
+                    insert into run (tool, tool_version, settings, sample_id, note)
+                    values (@tool, 'logreg-siglip2-1', @settings::jsonb, @id, @note) returning id
+                    """, new { id, tool = OwnTool(model), note, settings = JsonSerializer.Serialize(new { model, photos = learn.Count, cuts }, Json) }, tx, cancellationToken: ct));
+                await conn.ExecuteAsync(new CommandDefinition("""
+                    insert into run_item (run_id, asset_id, state, finished_at)
+                    select @runId, asset_id, 'done', now() from unnest(@assets) as t(asset_id)
+                    """, new { runId, assets = says.Select(s => s.Key).ToArray() }, tx, cancellationToken: ct));
+                await conn.ExecuteAsync(new CommandDefinition("""
+                    insert into finding (run_id, asset_id, kind, score, data)
+                    select @runId, asset_id, 'nsfw', score, data::jsonb from unnest(@assets, @scores, @data) as t(asset_id, score, data)
+                    """, new
                     {
-                        label = "level: " + LevelModel.LevelOf(s.Sure), level = LevelModel.LevelOf(s.Sure),
-                        sure = s.Sure.Select(p => Math.Round(p, 4)), unseen = seen.ContainsKey(s.Key),
-                    })).ToArray(),
-                }, tx, cancellationToken: ct));
-            await tx.CommitAsync(ct);
-            return Results.Ok(new LabelTrainDto(runId, learn.Count, cuts, note));
+                        runId,
+                        assets = says.Select(s => s.Key).ToArray(),
+                        scores = says.Select(s => (float)Math.Round(s.Sure[0], 4)).ToArray(),
+                        data = says.Select(s => JsonSerializer.Serialize(new
+                        {
+                            label = "level: " + LevelModel.LevelOf(s.Sure), level = LevelModel.LevelOf(s.Sure),
+                            sure = s.Sure.Select(p => Math.Round(p, 4)), unseen = seen.ContainsKey(s.Key),
+                        })).ToArray(),
+                    }, tx, cancellationToken: ct));
+                await tx.CommitAsync(ct);
+                trained = new LabelTrainDto(runId, learn.Count, cuts, note);
+            }
+            return trained is null ? Endpoints.Problem(400, problem ?? "Nothing to learn from.") : Results.Ok(trained);
         });
 
         // The photos of the sample without a level, the most useful to give one first: those the tools are least
@@ -131,10 +156,13 @@ public static class LabelEndpoints
                                  where x.sample_id = @id and exists (select 1 from finding b where b.run_id = x.id and b.kind = 'nsfw')
                                  group by x.tool)
                 """, new { id }, cancellationToken: ct))).ToLookup(s => s.AssetId);
-            var vectors = await SampleVectorsAsync(conn, id, ct);
+            // Our own model on the largest embedding model counts, and that model's vectors say what looks alike.
+            var models = await PhotoModelsAsync(conn, id, ct);
+            var vectors = models.Count == 0 ? [] : await SampleVectorsAsync(conn, id, models[^1], ct);
+            var best = models.Select(OwnTool).LastOrDefault(tool => said.Any(of => of.Any(s => s.Tool == tool)));
             var worth = assets.Select(asset =>
             {
-                var own = said[asset.Id].FirstOrDefault(s => s.Tool == BuiltInTool.OwnLevels && s.Sure is not null);
+                var own = said[asset.Id].FirstOrDefault(s => s.Tool == best && s.Sure is not null);
                 double unsure, likely;
                 if (own.Sure is { } text)
                 {

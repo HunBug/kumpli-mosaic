@@ -190,6 +190,6 @@ public class LabelsTests(PostgresFixture postgres)
         await UntilAsync(() => Tiles().Count == 3 && labels.Error is null, "the most useful first (all have a level here: as in the sample)");
         Assert.False(labels.HasModelNote);
         window.KeyPressQwerty(PhysicalKey.T, RawInputModifiers.None);
-        await UntilAsync(() => labels.Error?.StartsWith("Too few levels to learn from", StringComparison.Ordinal) == true && !labels.IsTraining, "too few levels, said in words");
+        await UntilAsync(() => labels.Error?.StartsWith("No photo of this sample has a whole-photo embedding yet", StringComparison.Ordinal) == true && !labels.IsTraining, "nothing to learn from, said in words");
     }
 }
